@@ -1,307 +1,547 @@
-/*
- * 移动端适配。
- * 这个文件必须最后导入：panels.css / styles.css 里同名组件的 display/宽度
- * 会覆盖普通媒体查询，这里用 `.ds-app` 前缀提升特异性并依靠导入顺序兜底。
- */
-
-.ds-mobile-backdrop {
+/* Responsive layout is defined here once; JS reads the two computed flags. */
+:root {
+  --drawer-layout: 0;
+  --single-layout: 0;
+}
+.ds-app {
+  height: var(--app-height, 100dvh);
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+}
+.ds-app.mode-image .ds-body {
+  grid-template-columns: 248px minmax(0, 1fr);
+}
+.ds-app.mode-image.sidebar-collapsed .ds-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ds-mobile-backdrop, .ds-mobile-actions, .ds-connection-summary, .ds-settings__head, .ds-workspace-menu, .ds-msg__menu {
   display: none;
 }
-
-.ds-pane-toggle {
+.ds-endpoint__controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.ds-work {
+  overflow: hidden;
+  padding: 0;
+}
+.ds-work__pane {
+  height: 100%;
+  overflow: auto;
+  padding: 14px 16px 20px;
+  overscroll-behavior: contain;
+}
+.ds-work__pane[hidden] {
   display: none;
+}
+.ds-msg__desktop-actions {
+  display: flex;
+  align-items: center;
+}
+.ds-msg-add {
+  display: block;
+}
+.ds-msg-add > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 7px;
+  cursor: pointer;
+  color: var(--text-dim);
+  list-style: none;
+}
+.ds-msg-add > summary::-webkit-details-marker, .ds-action-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.ds-msg-add__roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+}
+.ds-action-menu {
+  position: relative;
+  flex: none;
+}
+.ds-action-menu > summary {
+  display: grid;
+  place-items: center;
   width: 30px;
   height: 30px;
-  flex: none;
-  align-items: center;
-  justify-content: center;
   border-radius: 7px;
-  border: 1px solid var(--line);
-  background: var(--input);
+  cursor: pointer;
+  list-style: none;
   color: var(--text-dim);
 }
-
-.ds-pane-toggle:hover {
+.ds-action-menu > summary:hover, .ds-action-menu[open] > summary {
+  background: var(--input-hover);
   color: var(--text);
-  border-color: var(--line-strong);
 }
-
-@media (max-width: 900px) {
-  .ds-app .ds-body,
-  .ds-app.sidebar-collapsed .ds-body,
-  .ds-app.mode-chat .ds-body,
-  .ds-app.mode-chat.sidebar-collapsed .ds-body {
+.ds-action-menu__items {
+  position: absolute;
+  z-index: 45;
+  right: 0;
+  top: 100%;
+  min-width: 165px;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: #1a1a22;
+  box-shadow: var(--shadow);
+}
+.ds-action-menu__items button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  padding: 8px 10px;
+  white-space: nowrap;
+}
+.ds-action-menu__items button:hover, .ds-action-menu__items button:focus-visible {
+  background: var(--input-hover);
+}
+.ds-action-menu__items button:disabled {
+  opacity: .35;
+}
+.ds-sidebar__menu {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+}
+.ds-preset__name, .ds-preset__meta, .ds-history__main {
+  padding-right: 30px;
+}
+.ds-field__hint {
+  cursor: pointer;
+  font: inherit;
+}
+.ds-field__description {
+  margin: 3px 0 8px;
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ds-imagegen__key {
+  margin-left: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--input);
+  color: var(--text-dim);
+  padding: 6px 9px;
+}
+/* The image mode can open the same settings form at any viewport size. */
+.ds-endpoint--dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  padding: 0;
+  border: 0;
+  background: rgba(0,0,0,.65);
+}
+.ds-endpoint--dialog .ds-endpoint__controls {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(100%, 620px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg-2);
+  padding: calc(12px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+}
+.ds-endpoint--dialog .ds-settings__head {
+  display: flex;
+}
+.ds-settings__head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  background: var(--bg-2);
+}
+.ds-settings__close, .ds-connection-summary__settings {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--input);
+  color: var(--text);
+}
+.ds-endpoint--dialog .ds-endpoint__row {
+  flex-wrap: wrap;
+}
+.ds-endpoint--dialog .ds-inline {
+  flex: 1 1 100%;
+}
+.ds-endpoint--dialog .ds-endpoint__row .ds-chip, .ds-endpoint--dialog .ds-endpoint__row .ds-keychip {
+  display: none;
+}
+@media (max-width: 1199px) {
+  :root {
+    --drawer-layout: 1;
+  }
+  .ds-app .ds-body, .ds-app.sidebar-collapsed .ds-body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .ds-app.mode-chat .ds-body, .ds-app.mode-chat.sidebar-collapsed .ds-body, .ds-app.mode-image .ds-body, .ds-app.mode-image.sidebar-collapsed .ds-body {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  /* 侧栏改为抽屉 */
-  .ds-app .ds-sidebar,
-  .ds-app .ds-sidebar.is-collapsed {
+  .ds-app .ds-sidebar, .ds-app .ds-sidebar.is-collapsed {
     position: fixed;
-    top: 52px;
-    bottom: 0;
-    left: 0;
+    top: calc(52px + env(safe-area-inset-top, 0px));
+    bottom: env(safe-area-inset-bottom, 0px);
+    left: env(safe-area-inset-left, 0px);
     display: flex;
-    width: min(84vw, 300px);
-    max-width: 320px;
+    width: min(86vw, 320px);
     z-index: 60;
-    transform: translateX(-104%);
-    transition: transform 0.22s ease;
-    box-shadow: 24px 0 60px rgba(0, 0, 0, 0.5);
-    border-right: 1px solid var(--line);
+    transform: translateX(calc(-100% - env(safe-area-inset-left, 0px)));
+    transition: transform .22s ease;
+    box-shadow: 24px 0 60px rgba(0,0,0,.5);
   }
-
   .ds-app.drawer-open .ds-sidebar {
     transform: translateX(0);
   }
-
   .ds-mobile-backdrop {
     position: fixed;
-    inset: 52px 0 0 0;
+    inset: 0;
     z-index: 55;
-    background: rgba(0, 0, 0, 0.58);
-    backdrop-filter: blur(2px);
+    background: rgba(0,0,0,.58);
   }
-
   .ds-app.drawer-open .ds-mobile-backdrop {
     display: block;
   }
-
-  /* 编辑 / 响应 单窗切换 */
+  .ds-app .ds-topbar {
+    gap: 6px;
+    padding: 0 8px;
+  }
+  .ds-app .ds-topbar__center {
+    padding-left: 0;
+    border: 0;
+    gap: 5px;
+  }
+  .ds-app .ds-brand__sub, .ds-app .ds-topbar__workspace, .ds-app .ds-topbar__workspace-action, .ds-app .ds-topbar__hint {
+    display: none;
+  }
+  .ds-workspace-menu {
+    display: block;
+    margin-left: auto;
+  }
+  .ds-app .ds-brand__collapse, .ds-action-menu > summary {
+    width: 44px;
+    height: 44px;
+  }
+  .ds-app .ds-modeswitch button {
+    min-height: 40px;
+  }
+  .ds-app .ds-endpoint {
+    padding: 6px 10px;
+  }
+  .ds-connection-summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .ds-connection-summary__identity {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+    line-height: 1.35;
+  }
+  .ds-connection-summary__identity strong, .ds-connection-summary__identity span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ds-connection-summary__identity span, .ds-connection-summary__meta {
+    color: var(--text-faint);
+    font-size: 10px;
+  }
+  .ds-connection-summary__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+  .ds-connection-summary__settings {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
+  }
+  .ds-app .ds-endpoint:not(.ds-endpoint--dialog) > .ds-endpoint__controls {
+    display: none;
+  }
+  .ds-app .ds-worktabs {
+    padding: 0 8px;
+  }
+  .ds-app .ds-tab {
+    min-height: 44px;
+    padding: 0 8px;
+  }
+  .ds-app .ds-statusbar {
+    display: none;
+  }
+  .ds-app .ds-msg__desktop-actions {
+    display: none;
+  }
+  .ds-app .ds-msg__menu {
+    display: block;
+  }
+  .ds-app .ds-msg__chars {
+    display: none;
+  }
+  .ds-app .ds-messages__meta .ds-muted {
+    display: none;
+  }
+  .ds-app .ds-chat__composer {
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .ds-app .ds-chat-bubble {
+    max-width: 92%;
+  }
+  .ds-app .ds-toasts {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    transform: none;
+    flex: none;
+    flex-direction: column-reverse;
+    max-height: 44px;
+    overflow: hidden;
+    z-index: 80;
+  }
+  .ds-app .ds-toasts:empty {
+    display: none;
+  }
+}
+@media (max-width: 700px), (max-width: 999px) and (max-height: 500px) {
+  :root {
+    --single-layout: 1;
+  }
+  .ds-app .ds-body, .ds-app.sidebar-collapsed .ds-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .ds-app .ds-response {
     display: none;
     border-left: 0;
   }
-
   .ds-app.show-response .ds-response {
     display: flex;
   }
-
   .ds-app.show-response .ds-main {
     display: none;
   }
-
   .ds-app .ds-main {
     border-right: 0;
   }
-
-  /* 顶栏 */
-  .ds-app .ds-topbar {
-    gap: 8px;
-    padding: 0 10px;
-  }
-
-  .ds-app .ds-brand__sub {
+  .ds-app .ds-brand__text, .ds-app .ds-brand__mark, .ds-app.mode-studio .ds-topbar__right {
     display: none;
   }
-
-  .ds-app .ds-brand__name {
-    font-size: 12px;
-  }
-
   .ds-app .ds-topbar__center {
-    padding-left: 0;
-    border-left: 0;
-    gap: 4px;
+    flex: 1;
   }
-
-  .ds-app .ds-topbar__workspace {
-    display: none;
-  }
-
-  .ds-app .ds-topbar__center .ds-textbtn {
-    font-size: 0;
-    gap: 0;
-    padding: 0;
-    width: 26px;
-    justify-content: center;
-  }
-
-  .ds-app .ds-topbar__right {
-    gap: 8px;
-  }
-
-  .ds-app .ds-topbar__hint,
-  .ds-app .ds-chat__hint {
-    display: none;
-  }
-
-  .ds-app .ds-topbar .ds-brand__collapse {
-    width: 30px;
-    height: 30px;
-  }
-
-  .ds-app .ds-pane-toggle {
-    display: inline-flex;
-    width: 32px;
-    height: 32px;
-  }
-
-  .ds-app .ds-topbar__center .ds-textbtn {
-    width: 30px;
-    height: 30px;
-  }
-
-  .ds-app .ds-send {
-    padding: 0 11px;
-    font-size: 12px;
-  }
-
-  /* 连接条：每行一个字段 */
-  .ds-app .ds-endpoint {
-    padding: 10px 12px;
-    gap: 7px;
-  }
-
-  .ds-app .ds-endpoint__row {
-    flex-wrap: wrap;
-  }
-
-  .ds-app .ds-provider {
-    width: 100%;
-  }
-
-  .ds-app .ds-inline,
-  .ds-app .ds-inline--path,
-  .ds-app .ds-inline--model {
-    flex: 1 1 100%;
-  }
-
-  .ds-app .ds-endpoint__row .ds-switch,
-  .ds-app .ds-endpoint__row .ds-chip {
-    flex: 0 0 auto;
-  }
-
-  /* 主区 */
-  .ds-app .ds-worktabs {
-    padding: 0 8px;
-  }
-
-  .ds-app .ds-tab {
-    height: 40px;
-    padding: 0 8px;
-  }
-
-  .ds-app .ds-work {
-    padding: 12px 12px 18px;
-  }
-
-  .ds-app .ds-statusbar {
-    display: none;
-  }
-
-  /* 响应 */
-  .ds-app .ds-metrics {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .ds-app .ds-response__head {
-    padding: 0 10px;
-  }
-
-  .ds-app .ds-response__body {
-    padding: 12px 12px 16px;
-  }
-
-  /* Chat */
-  .ds-app .ds-chat__scroll {
-    padding: 16px 12px 8px;
-  }
-
-  .ds-app .ds-chat__composer {
-    padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .ds-app .ds-chat-bubble {
-    max-width: 92%;
-  }
-
-  .ds-app .ds-chat__box textarea {
-    font-size: 16px;
-  }
-
-  /* 触屏没有 hover：常显操作 */
-  .ds-app .ds-msg__head .ds-iconbtn,
-  .ds-app .ds-image__remove {
-    opacity: 1;
-  }
-
-  .ds-app .ds-msg__chars {
-    display: none;
-  }
-
-  .ds-app .ds-msg__head .ds-iconbtn:disabled {
-    opacity: 0.28;
-  }
-
-  .ds-app .ds-preset__actions {
-    position: static;
-    display: flex;
-    margin-top: 4px;
-    padding: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-
-  .ds-app .ds-preset__name {
-    padding-right: 0;
-  }
-
-  .ds-app .ds-history__actions {
-    display: block;
-  }
-
-  .ds-app .ds-viewbar .ds-segmented {
-    transform: scale(0.94);
-    transform-origin: top right;
-  }
-
-  .ds-app .ds-messages__meta .ds-muted {
-    display: none;
-  }
-}
-
-@media (max-width: 560px) {
-  .ds-app .ds-brand__text {
-    display: none;
-  }
-
-  .ds-app .ds-send {
-    font-size: 0;
-    gap: 0;
-    padding: 0 10px;
-    width: 34px;
-    justify-content: center;
-  }
-
   .ds-app .ds-modeswitch button {
     padding: 0 8px;
   }
-
-  .ds-app .ds-chat__meta {
-    display: none;
+  .ds-app .ds-mobile-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    min-height: 56px;
+    padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line);
+    background: var(--panel);
   }
-
+  .ds-mobile-actions__status {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--text-faint);
+    font-size: 10px;
+  }
+  .ds-mobile-actions__view {
+    min-height: 44px;
+    padding: 0 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--input);
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .ds-app .ds-mobile-actions .ds-send {
+    min-height: 44px;
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+  .ds-app .ds-work__pane {
+    padding: 12px 12px 18px;
+  }
   .ds-app .ds-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
   .ds-app .ds-metric:nth-child(2n) {
     border-right: 0;
   }
-
   .ds-app .ds-imagegen {
     grid-template-columns: 1fr;
     overflow-y: auto;
   }
-
   .ds-app .ds-imagegen__form {
     border-right: 0;
     border-bottom: 1px solid var(--line);
     overflow: visible;
   }
-
   .ds-app .ds-imagegen__results {
     overflow: visible;
   }
+  .ds-app .ds-chat__scroll {
+    padding: 12px;
+  }
+  .ds-app .ds-chat__meta, .ds-app .ds-chat__hint {
+    display: none;
+  }
+}
+@media (hover: none), (pointer: coarse), (max-width: 1199px) {
+  .ds-app input:not([type=checkbox]):not([type=radio]):not([type=file]), .ds-app textarea, .ds-app select {
+    font-size: 16px !important;
+  }
+  .ds-app input:not([type=checkbox]):not([type=radio]):not([type=file]), .ds-app select {
+    min-height: 40px;
+  }
+  .ds-app .ds-msg__desktop-actions {
+    display: none;
+  }
+  .ds-app .ds-msg__menu {
+    display: block;
+  }
+  .ds-app .ds-action-menu > summary, .ds-app .ds-action-menu__items button, .ds-app .ds-msg-add > summary, .ds-app .ds-addbtn, .ds-app .ds-sub > summary, .ds-app .ds-field__hint, .ds-app .ds-sidebar__tab, .ds-app .ds-imagegen__go, .ds-app .ds-imagegen__key {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .ds-app .ds-image__remove {
+    opacity: 1;
+    width: 44px;
+    height: 44px;
+  }
+  .ds-app .ds-role-select {
+    width: 120px;
+  }
+  .ds-app .ds-role-select .ds-select {
+    height: 44px;
+  }
+  .ds-app .ds-field__hint {
+    border: 0;
+    background: transparent;
+  }
+}
+/* Preserve drafts and scroll containers across mode switches. */
+.ds-mode-group {
+  display: contents;
+}
+.ds-mode-group[hidden] {
+  display: none;
+}
+.ds-msg {
+  overflow: visible;
+  position: relative;
+}
+.ds-msg__rail {
+  border-radius: 10px 0 0 10px;
+}
+.ds-msg:has(.ds-action-menu[open]) {
+  z-index: 30;
+}
+/* Advanced connection settings never consume editor height, including desktop. */
+.ds-app .ds-endpoint:not(.ds-endpoint--dialog) > .ds-endpoint__controls.is-open {
+  display: flex;
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 100;
+  width: min(100%, 620px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+  background: var(--bg-2);
+  box-shadow: 0 0 0 100vmax rgba(0,0,0,.65);
+}
+.ds-app .ds-endpoint__controls.is-open .ds-settings__head {
+  display: flex;
+}
+.ds-app .ds-endpoint__controls.is-open .ds-endpoint__row {
+  flex-wrap: wrap;
+}
+.ds-app .ds-endpoint__controls.is-open .ds-inline, .ds-app .ds-endpoint__controls.is-open .ds-provider {
+  flex: 1 1 100%;
+}
+.ds-app .ds-endpoint__controls.is-open .ds-chip, .ds-app .ds-endpoint__controls.is-open .ds-keychip {
+  display: none;
+}
+@media (hover: none), (pointer: coarse), (max-width: 1199px) {
+  .ds-app .ds-modeswitch button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .ds-app .ds-chat__attach, .ds-app .ds-chat__send, .ds-app .ds-chat__thumb button {
+    width: 44px;
+    height: 44px;
+  }
+  .ds-app .ds-chat__box textarea {
+    min-width: 0;
+  }
+  .ds-app .ds-chat__resume button, .ds-app .ds-attach__bar .ds-textbtn, .ds-app .ds-sidebar__footerrow .ds-textbtn, .ds-app .ds-endpoint__controls .ds-switch {
+    min-height: 44px;
+  }
+  .ds-app .ds-response__head .ds-iconbtn {
+    width: 44px;
+    height: 44px;
+  }
+  .ds-app .ds-response__head .ds-textbtn {
+    min-height: 44px;
+  }
+}
+@media (max-width: 999px) and (max-height: 500px) {
+  .ds-app .ds-metrics {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .ds-app .ds-response__head {
+    gap: 2px;
+    padding: 0 5px;
+  }
+  .ds-app .ds-response__title, .ds-app .ds-response__head .ds-status, .ds-app .ds-response__head .ds-textbtn, .ds-app .ds-response__head .ds-iconbtn {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .ds-app .ds-response__head .ds-textbtn {
+    padding-left: 3px;
+    padding-right: 3px;
+  }
+}
+/* Keep the response format control in the content flow so it never covers output. */
+.ds-viewbar {
+  position: static;
+  margin-bottom: 8px;
+}
+.ds-viewbar + .ds-content {
+  padding-top: 0;
+}
+
+/* Leave scrollable content reachable above devices' bottom safe area. */
+.ds-work__pane { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+.ds-response__body, .ds-imagegen__form, .ds-imagegen__results { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+.ds-chat__composer { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+.ds-statusbar { height: calc(28px + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); }
+@media (max-width: 700px), (max-width: 999px) and (max-height: 500px) {
+  .ds-app .ds-work__pane { padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
 }

@@ -16,6 +16,7 @@ import { ChatPanel } from './components/ChatPanel';
 import { ImagePanel } from './components/ImagePanel';
 import { ToastHost, toast } from './components/ui';
 import { Icon } from './components/Icons';
+import { useDrawerLayout, useSinglePaneLayout } from './lib/useMediaQuery';
 
 type WorkTab = 'messages' | 'params' | 'raw';
 type Mode = 'studio' | 'chat' | 'image';
@@ -77,19 +78,43 @@ function Studio() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mobilePane, setMobilePane] = useState<'edit' | 'response'>('edit');
+  const [imageSettingsOpen, setImageSettingsOpen] = useState(false);
+  const isSingle = useSinglePaneLayout();
+  const isDrawer = useDrawerLayout();
   const abortRef = useRef<AbortController | null>(null);
   const pendingEvents = useRef<RunEvent[]>([]);
   const flushTimer = useRef<number | null>(null);
 
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const resize = () => {
+      // Do not override the layout viewport during a user pinch zoom.
+      if (viewport.scale === 1) document.documentElement.style.setProperty('--app-height', `${viewport.height}px`);
+      else document.documentElement.style.removeProperty('--app-height');
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) {
+        requestAnimationFrame(() => active.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+      }
+    };
+    resize();
+    viewport.addEventListener('resize', resize);
+    return () => {
+      viewport.removeEventListener('resize', resize);
+      document.documentElement.style.removeProperty('--app-height');
+    };
+  }, []);
+
   const toggleSidebar = useCallback(() => {
-    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches) {
+    if (isDrawer) {
       setDrawerOpen((value) => !value);
     } else {
       setSidebarCollapsed((value) => !value);
     }
-  }, []);
+  }, [isDrawer]);
 
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+  const closeImageSettings = useCallback(() => setImageSettingsOpen(false), []);
 
   const changeMode = useCallback((next: Mode) => {
     setMode(next);
@@ -216,6 +241,7 @@ function Studio() {
       flushTimer.current = null;
     }
 
+    if (mode === 'studio' && isSingle) setMobilePane('response');
     setRun({
       id,
       phase: 'running',
@@ -354,7 +380,7 @@ function Studio() {
         flushTimer.current = null;
       }
     }
-  }, [state.workspace, pushHistory, queueRunEvent, flushRunEvents]);
+  }, [state.workspace, pushHistory, queueRunEvent, flushRunEvents, mode, isSingle]);
 
   /** Chat 模式：先落一条 user 消息，再把整段上下文发出去（结果由 send 统一入上下文） */
   const sendChat = useCallback(
@@ -401,6 +427,7 @@ function Studio() {
     };
     dispatch({ type: 'messages/set', messages: [...state.workspace.messages, message] });
     setTab('messages');
+    setMobilePane('edit');
     toast('已追加为 assistant 消息，可直接编辑后再发送', 'success');
   }, [run, state.workspace.messages, dispatch]);
 
@@ -501,20 +528,23 @@ function Studio() {
         canSend={canSend}
         blockReason={buildError}
         sidebarCollapsed={sidebarCollapsed}
+        drawerLayout={isDrawer}
+        drawerOpen={drawerOpen}
         onToggleSidebar={toggleSidebar}
         onSend={() => void send()}
         onStop={stop}
-        mobilePane={mobilePane}
-        onTogglePane={() => setMobilePane((value) => (value === 'edit' ? 'response' : 'edit'))}
       />
 
+      <ToastHost />
       <div className="ds-body">
         <MemoSidebar collapsed={sidebarCollapsed} onNavigate={closeDrawer} />
         <div className="ds-mobile-backdrop" onClick={closeDrawer} />
 
-        {mode === 'image' ? (
-          <ImagePanel />
-        ) : mode === 'chat' ? (
+        <div className="ds-mode-group" hidden={mode !== 'image'}>
+          <ImagePanel onConfigureKey={() => setImageSettingsOpen(true)} />
+          {mode === 'image' && imageSettingsOpen && <EndpointPanel settingsOnly onClose={closeImageSettings} />}
+        </div>
+        <div className="ds-mode-group" hidden={mode !== 'chat'}>
           <ChatPanel
             run={run}
             running={Boolean(running)}
@@ -522,8 +552,8 @@ function Studio() {
             onSendExisting={sendExisting}
             onStop={stop}
           />
-        ) : (
-          <>
+        </div>
+        <div className="ds-mode-group" hidden={mode !== 'studio'}>
             <main className="ds-main">
           <MemoEndpointPanel />
 
@@ -549,9 +579,9 @@ function Studio() {
           </div>
 
           <div className="ds-work">
-            {tab === 'messages' && <MemoMessagesPanel />}
-            {tab === 'params' && <MemoParamsPanel />}
-            {tab === 'raw' && <RawPanel build={build} />}
+            <div className="ds-work__pane" hidden={tab !== 'messages'}><MemoMessagesPanel /></div>
+            <div className="ds-work__pane" hidden={tab !== 'params'}><MemoParamsPanel /></div>
+            <div className="ds-work__pane" hidden={tab !== 'raw'}><RawPanel build={build} /></div>
           </div>
 
           <footer className="ds-statusbar">
@@ -573,11 +603,23 @@ function Studio() {
               onRetry={() => void send()}
               onStop={stop}
             />
-          </>
-        )}
+        </div>
       </div>
 
-      <ToastHost />
+      {mode === 'studio' && isSingle && (
+        <div className="ds-mobile-actions">
+          <span className="ds-mobile-actions__status" aria-live="polite">
+            {running ? '运行中' : run?.phase === 'done' ? '已完成' : run?.phase === 'error' ? '请求失败' : run?.phase === 'aborted' ? '已停止' : '就绪'}
+            {run && <> · {Math.round(run.durationMs)} ms</>}
+          </span>
+          <button type="button" className="ds-mobile-actions__view" onClick={() => setMobilePane(mobilePane === 'edit' ? 'response' : 'edit')}>
+            {mobilePane === 'edit' ? '查看响应' : '返回编辑'}
+          </button>
+          <button type="button" className={`ds-send ${running ? 'is-stop' : ''}`} onClick={running ? stop : () => void send()} disabled={!running && !canSend}>
+            <Icon name={running ? 'stop' : 'play'} size={13} />{running ? '停止' : '发送请求'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

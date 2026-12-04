@@ -112,7 +112,7 @@ button {
 }
 
 .ds-app.sidebar-collapsed .ds-body {
-  grid-template-columns: 0 minmax(420px, 1fr) minmax(380px, 0.86fr);
+  grid-template-columns: minmax(420px, 1fr) minmax(380px, 0.86fr);
 }
 
 .ds-app.sidebar-collapsed .ds-sidebar {

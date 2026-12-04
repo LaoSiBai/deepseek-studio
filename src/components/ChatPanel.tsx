@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent } from 'react';
 import { useStudio } from '../state/studio';
 import type { ImageAttachment, Message, RunState } from '../types';
-import { useIsMobile } from '../lib/useMediaQuery';
+import { useSinglePaneLayout } from '../lib/useMediaQuery';
 import { readImageFile } from '../lib/images';
 import { MarkdownView } from './Markdown';
 import { Icon } from './Icons';
@@ -17,7 +17,7 @@ interface Props {
 
 export function ChatPanel({ run, running, onSend, onSendExisting, onStop }: Props) {
   const { state, dispatch } = useStudio();
-  const isMobile = useIsMobile();
+  const isSinglePane = useSinglePaneLayout();
   const [input, setInput] = useState('');
   const [pendingImages, setPendingImages] = useState<ImageAttachment[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -187,7 +187,7 @@ export function ChatPanel({ run, running, onSend, onSendExisting, onStop }: Prop
             value={input}
             rows={1}
             placeholder={
-              isMobile
+              isSinglePane
                 ? '给 DeepSeek 发消息…'
                 : '给 DeepSeek 发消息…（Enter 发送，Shift + Enter 换行）'
             }

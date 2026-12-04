@@ -17,7 +17,7 @@ await page.reload({ waitUntil: 'networkidle' });
 // 填本地 key（生图复用连接设置里的 key）
 await page.locator('.ds-chip').filter({ hasText: '连接设置' }).click();
 await page.locator('.ds-advanced__keyrow input[type=password]').first().fill('test-key');
-await page.locator('.ds-chip').filter({ hasText: '连接设置' }).click();
+await page.getByRole('button', { name: '关闭连接设置' }).click();
 
 // 切到生图
 await page.locator('.ds-modeswitch button').filter({ hasText: '生图' }).click();
@@ -48,3 +48,4 @@ check(errors.length === 0, `无 JS 报错 (${errors.length})`);
 await page.screenshot({ path: 'C:\\Users\\30775\\AppData\\Local\\Temp\\imagegen.png' });
 console.log(JSON.stringify({ results, errors, failures: results.filter((r) => r.startsWith('FAIL')) }, null, 2));
 await browser.close();
+if (results.some((result) => result.startsWith('FAIL'))) process.exitCode = 1;

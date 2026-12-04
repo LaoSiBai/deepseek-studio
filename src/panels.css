@@ -2082,7 +2082,7 @@
 }
 
 .ds-app.mode-chat.sidebar-collapsed .ds-body {
-  grid-template-columns: 0 minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .ds-modeswitch {

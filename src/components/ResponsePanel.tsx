@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { RunState, StreamFrame } from '../types';
 import { downloadText, formatMs, formatNumber } from '../lib/utils';
 import { summarizeError } from '../lib/errors';
-import { useIsMobile } from '../lib/useMediaQuery';
+import { useSinglePaneLayout } from '../lib/useMediaQuery';
 import { Icon } from './Icons';
 import { CopyButton, IconButton } from './ui';
 import { JsonView } from './JsonView';
@@ -62,7 +62,7 @@ const FrameRow = memo(function FrameRow({ frame, dt }: { frame: StreamFrame; dt:
 
 export function ResponsePanel({ run, onAppend, onRetry, onStop }: Props) {
   const [tab, setTab] = useState<Tab>('content');
-  const isMobile = useIsMobile();
+  const isSinglePane = useSinglePaneLayout();
   const [view, setView] = useState<ContentRender>(() => {
     try {
       return localStorage.getItem('dss.content.view') === 'raw' ? 'raw' : 'markdown';
@@ -113,7 +113,7 @@ export function ResponsePanel({ run, onAppend, onRetry, onStop }: Props) {
           </div>
           <p>还没有请求</p>
           <p className="ds-muted">
-            {isMobile ? '在「编辑」里填写内容后发送' : '按 Ctrl / ⌘ + Enter 发送，Esc 停止'}
+            {isSinglePane ? '在「编辑」里填写内容后发送' : '按 Ctrl / ⌘ + Enter 发送，Esc 停止'}
           </p>
         </div>
       </aside>

@@ -1,10 +1,11 @@
 import { build } from 'vite';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 
-const outDir = path.resolve('.tmp-unit');
-fs.rmSync(outDir, { recursive: true, force: true });
+// Keep unrelated audit artifacts and other test runs intact.
+const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dss-request-'));
 await build({
   configFile: false,
   logLevel: 'silent',

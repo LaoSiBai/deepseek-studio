@@ -72,20 +72,12 @@ export function MessagesPanel() {
         ))}
       </div>
 
-      <div className="ds-msg-add">
-        <span className="ds-msg-add__label">添加消息</span>
-        {ROLES.map((role) => (
-          <button
-            key={role}
-            type="button"
-            className={`ds-addbtn role-${role}`}
-            onClick={() => dispatch({ type: 'message/add', role })}
-          >
-            <Icon name="plus" size={11} />
-            {role}
-          </button>
-        ))}
-      </div>
+      <details className="ds-msg-add">
+        <summary><Icon name="plus" size={14} /> 添加消息</summary>
+        <div className="ds-msg-add__roles">
+          {ROLES.map((role) => <button key={role} type="button" className={`ds-addbtn role-${role}`} onClick={(event) => { dispatch({ type: 'message/add', role }); event.currentTarget.closest('details')?.removeAttribute('open'); }}>{role}</button>)}
+        </div>
+      </details>
 
       <p className="ds-hint-block">
         提示：消息会按顺序进入 <code>messages</code> 数组；assistant 消息可以随意改写（包括 reasoning_content），用来构造任意的多轮上下文。
@@ -201,6 +193,7 @@ function MessageCard({ message, index, total, dragging, dropTarget, onDragStart,
           )}
           <span className="ds-spacer" />
           <span className="ds-msg__chars">{messageChars(message)} 字符</span>
+          <div className="ds-msg__desktop-actions">
           <IconButton
             icon="arrowUp"
             label="上移"
@@ -235,6 +228,17 @@ function MessageCard({ message, index, total, dragging, dropTarget, onDragStart,
             tone="danger"
             onClick={() => dispatch({ type: 'message/remove', id: message.id })}
           />
+          </div>
+          <details className="ds-action-menu ds-msg__menu">
+            <summary aria-label={`消息 ${index + 1} 更多操作`} title="更多操作"><Icon name="more" size={16} /></summary>
+            <div className="ds-action-menu__items" onClick={(event) => { if ((event.target as HTMLElement).closest('button')) event.currentTarget.closest('details')?.removeAttribute('open'); }}>
+              <button type="button" disabled={index === 0} onClick={() => dispatch({ type: 'message/move', id: message.id, direction: -1 })}>上移</button>
+              <button type="button" disabled={index === total - 1} onClick={() => dispatch({ type: 'message/move', id: message.id, direction: 1 })}>下移</button>
+              <button type="button" onClick={() => dispatch({ type: 'message/duplicate', id: message.id })}>复制这条消息</button>
+              <button type="button" onClick={toggleRaw}>{message.raw ? '切回普通编辑' : '以完整 JSON 编辑'}</button>
+              <button type="button" onClick={() => dispatch({ type: 'message/remove', id: message.id })}>删除这条消息</button>
+            </div>
+          </details>
         </header>
 
         {message.raw ? (

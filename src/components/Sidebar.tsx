@@ -4,7 +4,7 @@ import type { Preset, RunRecord } from '../types';
 import { downloadText, formatMs, formatNumber, timeLabel } from '../lib/utils';
 import { restoreRun } from '../lib/runBridge';
 import { Icon } from './Icons';
-import { IconButton, toast } from './ui';
+import { toast } from './ui';
 
 type Tab = 'presets' | 'history';
 
@@ -173,6 +173,7 @@ export function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavig
                           setEditingId(null);
                         }}
                         onKeyDown={(event) => {
+                          event.stopPropagation();
                           if (event.key === 'Enter') event.currentTarget.blur();
                           if (event.key === 'Escape') setEditingId(null);
                         }}
@@ -196,44 +197,16 @@ export function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavig
                       {active && state.dirty && <span className="ds-preset__dirty">未保存</span>}
                     </div>
                   </div>
-                  <div className="ds-preset__actions" onClick={(event) => event.stopPropagation()}>
-                    <IconButton
-                      icon="refresh"
-                      label="用当前工作区更新此预设"
-                      size={12}
-                      onClick={() => {
-                        dispatch({ type: 'preset/save', id: preset.id });
-                        toast('预设已更新', 'success');
-                      }}
-                    />
-                    <IconButton
-                      icon="copy"
-                      label="复制预设"
-                      size={12}
-                      onClick={() => dispatch({ type: 'preset/duplicate', id: preset.id })}
-                    />
-                    <IconButton
-                      icon="download"
-                      label="导出此预设"
-                      size={12}
-                      onClick={() =>
-                        downloadText(
-                          `${preset.name.replace(/[\\/:*?"<>|]/g, '_') || 'preset'}.json`,
-                          JSON.stringify({ version: 1, presets: [preset] }, null, 2),
-                        )
-                      }
-                    />
-                    <IconButton
-                      icon="trash"
-                      label="删除预设"
-                      size={12}
-                      tone="danger"
-                      onClick={() => {
-                        dispatch({ type: 'preset/delete', id: preset.id });
-                        toast('预设已删除');
-                      }}
-                    />
-                  </div>
+                  <details className="ds-action-menu ds-sidebar__menu" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+                    <summary aria-label={`预设 ${preset.name} 更多操作`} title="更多操作"><Icon name="more" size={16} /></summary>
+                    <div className="ds-action-menu__items" onClick={(event) => { if ((event.target as HTMLElement).closest('button')) event.currentTarget.closest('details')?.removeAttribute('open'); }}>
+                      <button type="button" onClick={() => setEditingId(preset.id)}>重命名</button>
+                      <button type="button" onClick={() => { dispatch({ type: 'preset/save', id: preset.id }); toast('预设已更新', 'success'); }}>用当前工作区更新</button>
+                      <button type="button" onClick={() => dispatch({ type: 'preset/duplicate', id: preset.id })}>复制预设</button>
+                      <button type="button" onClick={() => downloadText(`${preset.name.replace(/[\\/:*?"<>|]/g, '_') || 'preset'}.json`, JSON.stringify({ version: 1, presets: [preset] }, null, 2))}>导出此预设</button>
+                      <button type="button" onClick={() => { dispatch({ type: 'preset/delete', id: preset.id }); toast('预设已删除'); }}>删除预设</button>
+                    </div>
+                  </details>
                 </div>
               );
             })
@@ -271,15 +244,12 @@ export function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavig
                   <span>{formatNumber(record.usage?.completion_tokens)} out</span>
                 </div>
               </div>
-              <div className="ds-history__actions" onClick={(event) => event.stopPropagation()}>
-                <IconButton
-                  icon="trash"
-                  label="删除记录"
-                  size={11}
-                  tone="danger"
-                  onClick={() => dispatch({ type: 'history/remove', id: record.id })}
-                />
-              </div>
+              <details className="ds-action-menu ds-sidebar__menu" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+                <summary aria-label="历史记录更多操作" title="更多操作"><Icon name="more" size={16} /></summary>
+                <div className="ds-action-menu__items">
+                  <button type="button" onClick={() => dispatch({ type: 'history/remove', id: record.id })}>删除记录</button>
+                </div>
+              </details>
             </div>
           ))
         )}

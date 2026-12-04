@@ -165,6 +165,7 @@ function ParamField({
   value: string | undefined;
   onChange: (value: string | undefined) => void;
 }) {
+  const [hintOpen, setHintOpen] = useState(false);
   const parsed = def.kind === 'json' && value?.trim() ? parseJson(value) : null;
   const invalid = Boolean(parsed && !parsed.ok);
   const isSet = Boolean(value?.trim());
@@ -235,9 +236,7 @@ function ParamField({
           {def.label}
         </code>
         {def.hint && (
-          <span className="ds-field__hint" title={def.hint}>
-            ?
-          </span>
+          <button type="button" className="ds-field__hint" title={def.hint} aria-label={`查看 ${def.label} 说明`} aria-expanded={hintOpen} onClick={() => setHintOpen((open) => !open)}>?</button>
         )}
         <span className="ds-spacer" />
         {isSet && (
@@ -246,6 +245,7 @@ function ParamField({
           </button>
         )}
       </div>
+      {hintOpen && def.hint && <div className="ds-field__description">{def.hint}</div>}
       {control}
     </div>
   );

@@ -10,11 +10,11 @@ interface Props {
   canSend: boolean;
   blockReason: string | null;
   sidebarCollapsed: boolean;
+  drawerLayout: boolean;
+  drawerOpen: boolean;
   onToggleSidebar: () => void;
   onSend: () => void;
   onStop: () => void;
-  mobilePane: 'edit' | 'response';
-  onTogglePane: () => void;
 }
 
 export function TopBar({
@@ -24,11 +24,11 @@ export function TopBar({
   canSend,
   blockReason,
   sidebarCollapsed,
+  drawerLayout,
+  drawerOpen,
   onToggleSidebar,
   onSend,
   onStop,
-  mobilePane,
-  onTogglePane,
 }: Props) {
   const { state, dispatch } = useStudio();
   const running = run?.phase === 'running';
@@ -43,6 +43,12 @@ export function TopBar({
     toast(state.activePresetId ? '预设已更新' : '已保存为新预设', 'success');
   };
 
+  const createWorkspace = () => {
+    if (state.dirty && !window.confirm('当前工作区有未保存的修改，确定新建？')) return;
+    dispatch({ type: 'workspace/reset' });
+    toast('已新建空白工作区');
+  };
+
   return (
     <header className="ds-topbar">
       <div className="ds-brand">
@@ -50,8 +56,9 @@ export function TopBar({
           type="button"
           className="ds-iconbtn ds-brand__collapse"
           onClick={onToggleSidebar}
-          title={sidebarCollapsed ? '展开侧栏' : '收起侧栏'}
-          aria-label="切换侧栏"
+          title={drawerLayout ? '预设与历史' : sidebarCollapsed ? '展开侧栏' : '收起侧栏'}
+          aria-label="预设与历史"
+          aria-expanded={drawerLayout ? drawerOpen : !sidebarCollapsed}
         >
           <Icon name={sidebarCollapsed ? 'chevronRight' : 'layers'} size={14} />
         </button>
@@ -99,39 +106,38 @@ export function TopBar({
               {activePreset?.name ?? '未命名工作区'}
               {state.dirty && <span className="ds-dirtydot" title="有未保存的修改" />}
             </span>
-            <button type="button" className="ds-textbtn" onClick={save} title="保存到预设（Ctrl/⌘ + S）">
+            <button type="button" className="ds-textbtn ds-topbar__workspace-action" onClick={save} title="保存到预设（Ctrl/⌘ + S）">
               <Icon name="check" size={11} />
               保存
             </button>
             <button
               type="button"
-              className="ds-textbtn"
-              onClick={() => {
-                if (state.dirty && !window.confirm('当前工作区有未保存的修改，确定新建？')) return;
-                dispatch({ type: 'workspace/reset' });
-                toast('已新建空白工作区');
-              }}
+              className="ds-textbtn ds-topbar__workspace-action"
+              onClick={createWorkspace}
               title="新建空白工作区"
             >
               <Icon name="plus" size={11} />
               新建
             </button>
+            <details className="ds-workspace-menu ds-action-menu">
+              <summary aria-label="工作区管理" title="工作区管理"><Icon name="more" size={17} /></summary>
+              <div
+                className="ds-action-menu__items"
+                onClick={(event) => {
+                  if ((event.target as HTMLElement).closest('button')) {
+                    event.currentTarget.closest('details')?.removeAttribute('open');
+                  }
+                }}
+              >
+                <button type="button" onClick={save}>保存预设</button>
+                <button type="button" onClick={createWorkspace}>新建工作区</button>
+              </div>
+            </details>
           </>
         )}
       </div>
 
       <div className="ds-topbar__right">
-        {mode === 'studio' && (
-          <button
-            type="button"
-            className="ds-pane-toggle"
-            onClick={onTogglePane}
-            title={mobilePane === 'response' ? '回到编辑' : '查看响应'}
-            aria-label="切换编辑 / 响应"
-          >
-            <Icon name={mobilePane === 'response' ? 'pencil' : 'terminal'} size={14} />
-          </button>
-        )}
         {mode === 'studio' &&
           (running ? (
             <button type="button" className="ds-send is-stop" onClick={onStop} title="停止流式输出（Esc）">

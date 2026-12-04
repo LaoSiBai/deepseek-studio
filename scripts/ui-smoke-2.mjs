@@ -63,7 +63,7 @@ check(body1b.includes('"thinking"') && body1b.includes('"enabled"'), '额外参�
 await page.locator('.ds-send').click();
 await page.locator('.ds-status').filter({ hasText: 'HTTP 200' }).waitFor({ timeout: 10000 });
 await page.waitForTimeout(300);
-const content = await page.locator('.ds-md').innerText();
+const content = await page.locator('.ds-response .ds-md').innerText();
 check(content.includes('mock 流式响应'), '流式内容渲染成功');
 check((await page.locator('.ds-reasoning__text').count()) === 1, 'reasoning 区块存在');
 
@@ -74,8 +74,8 @@ const rawText = await page.locator('.ds-content__text').innerText();
 check(rawText.includes('## 参数回显') && rawText.includes('| --- |'), '原始模式显示 Markdown 源码');
 await page.locator('.ds-segmented button').filter({ hasText: 'Markdown' }).click();
 await page.waitForTimeout(200);
-check((await page.locator('.ds-md table').count()) === 1, 'Markdown 模式渲染出表格');
-check((await page.locator('.ds-codeblock').count()) === 1, 'Markdown 模式渲染出代码块');
+check((await page.locator('.ds-response .ds-md table').count()) === 1, 'Markdown 模式渲染出表格');
+check((await page.locator('.ds-response .ds-codeblock').count()) === 1, 'Markdown 模式渲染出代码块');
 await page.locator('.ds-response__tabs .ds-tab').filter({ hasText: '流式帧' }).click();
 await page.waitForTimeout(150);
 const frameCount = await page.locator('.ds-frame').count();
@@ -112,13 +112,14 @@ await page.locator('.ds-worktabs .ds-tab').filter({ hasText: '上下文' }).clic
 await page.locator('.ds-send').click();
 await page.locator('.ds-status').filter({ hasText: 'HTTP 200' }).waitFor({ timeout: 10000 });
 await page.waitForTimeout(300);
-const nonStream = await page.locator('.ds-md').innerText();
+const nonStream = await page.locator('.ds-response .ds-md').innerText();
 check(nonStream.includes('非流式 mock 响应'), '非流式响应渲染成功');
 
 // I. key 输入与状态
 await page.locator('.ds-chip').filter({ hasText: '连接设置' }).click();
 await page.locator('input[type="password"]').fill('sk-test-abcdef');
 await page.waitForTimeout(200);
+await page.getByRole('button', { name: '关闭连接设置' }).click();
 const keychip = await page.locator('.ds-keychip').innerText();
 check(keychip.includes('本地 key'), '填写 key 后状态变为本地 key');
 await page.screenshot({ path: path.join(outDir, '10-connected.png') });

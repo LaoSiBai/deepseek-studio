@@ -17,6 +17,23 @@ export function useMediaQuery(query: string): boolean {
   return matches;
 }
 
-export function useIsMobile(): boolean {
-  return useMediaQuery('(max-width: 900px)');
+/** CSS owns the responsive thresholds; JavaScript reads the same computed flags. */
+function useLayoutFlag(name: string): boolean {
+  const read = () => typeof window !== 'undefined' &&
+    getComputedStyle(document.documentElement).getPropertyValue(name).trim() === '1';
+  const [value, setValue] = useState(read);
+  useEffect(() => {
+    const update = () => setValue(read());
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+    };
+  }, [name]);
+  return value;
 }
+
+export function useSinglePaneLayout(): boolean { return useLayoutFlag('--single-layout'); }
+export function useDrawerLayout(): boolean { return useLayoutFlag('--drawer-layout'); }

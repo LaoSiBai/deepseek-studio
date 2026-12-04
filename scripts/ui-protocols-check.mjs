@@ -114,3 +114,4 @@ check(errors.length === 0, `无 JS 报错 (${errors.length})`);
 await page.screenshot({ path: 'C:\\Users\\30775\\AppData\\Local\\Temp\\protocols.png' });
 console.log(JSON.stringify({ results, errors, failures: results.filter((r) => r.startsWith('FAIL')) }, null, 2));
 await browser.close();
+if (results.some((result) => result.startsWith('FAIL'))) process.exitCode = 1;

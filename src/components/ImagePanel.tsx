@@ -18,7 +18,7 @@ interface ImageCache {
 /** 模块级缓存：切换模式再回来时保留最近一次结果 */
 let cache: ImageCache | null = null;
 
-export function ImagePanel() {
+export function ImagePanel({ onConfigureKey }: { onConfigureKey: () => void }) {
   const { state } = useStudio();
   const key = state.workspace.endpoint.apiKey.trim();
 
@@ -103,6 +103,7 @@ export function ImagePanel() {
         <div className="ds-imagegen__head">
           <span className="ds-imagegen__title">生图</span>
           <span className="ds-muted">MiniMax H3-Image</span>
+          <button type="button" className="ds-imagegen__key" onClick={onConfigureKey}>{key ? '修改 API Key' : '配置 API Key'}</button>
         </div>
 
         <label className="ds-imagegen__field">

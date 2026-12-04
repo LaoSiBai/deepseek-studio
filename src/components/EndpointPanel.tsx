@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useStudio } from '../state/studio';
 import type { Endpoint, FileRef, ProtocolId } from '../types';
 import { joinUrl } from '../lib/utils';
@@ -120,11 +120,51 @@ function detectProvider(baseUrl: string, path: string): ProviderTemplate {
   return PROVIDERS[9];
 }
 
-export function EndpointPanel() {
+export function EndpointPanel({ settingsOnly = false, onClose }: { settingsOnly?: boolean; onClose?: () => void } = {}) {
   const { state, dispatch } = useStudio();
   const endpoint = state.workspace.endpoint;
   const env = useEnv();
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(settingsOnly);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const close = () => {
+    setAdvancedOpen(false);
+    onClose?.();
+  };
+  useEffect(() => {
+    if (!advancedOpen) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const panel = panelRef.current;
+    panel?.querySelector<HTMLButtonElement>('.ds-settings__close')?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setAdvancedOpen(false);
+        onClose?.();
+      }
+      if (event.key !== 'Tab' || !panel) return;
+      const controls = Array.from(
+        panel.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
+        ),
+      ).filter((element) => element.offsetParent !== null);
+      if (!controls.length) return;
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      previous?.focus();
+    };
+  }, [advancedOpen, onClose]);
   const [files, setFiles] = useState<RemoteFile[]>([]);
   const [filePurpose, setFilePurpose] = useState<FileRef['purpose']>('text_recognition');
   const [fileBusy, setFileBusy] = useState(false);
@@ -186,7 +226,33 @@ export function EndpointPanel() {
   const protocol = getProtocol(endpoint.protocol);
 
   return (
-    <div className="ds-endpoint">
+    <div className={`ds-endpoint ${settingsOnly ? 'ds-endpoint--dialog' : ''}`}>
+      {!settingsOnly && (
+        <div className="ds-connection-summary">
+          <div className="ds-connection-summary__identity">
+            <strong>{provider.name}</strong>
+            <span title={endpoint.model}>{endpoint.model || '未指定模型'}</span>
+          </div>
+          <div className="ds-connection-summary__meta">
+            <span>Key：{keyState === 'local' ? '已配置' : keyState === 'server' ? '服务端' : '未配置'}</span>
+            <span>Stream：{endpoint.stream ? '开' : '关'}</span>
+          </div>
+          <button type="button" className="ds-connection-summary__settings" onClick={() => setAdvancedOpen(true)}>
+            <Icon name="settings" size={15} /> 设置
+          </button>
+        </div>
+      )}
+      <div
+        ref={panelRef}
+        className={`ds-endpoint__controls ${advancedOpen ? 'is-open' : ''}`}
+        role={advancedOpen ? 'dialog' : undefined}
+        aria-modal={advancedOpen ? true : undefined}
+        aria-label={advancedOpen ? '连接设置' : undefined}
+      >
+        <div className="ds-settings__head">
+          <strong>连接设置</strong>
+          <button type="button" className="ds-settings__close" onClick={close} aria-label="关闭连接设置">完成</button>
+        </div>
       <div className="ds-endpoint__row">
         <Select className="ds-provider" value={provider.id} options={providerOptions} onChange={applyProvider} />
         <label className="ds-inline">
@@ -456,6 +522,7 @@ export function EndpointPanel() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }
