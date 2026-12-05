@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef, useState, type ClipboardEvent as ReactClipboardEvent } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useStudio } from '../state/studio';
 import type { Message, Role } from '../types';
 import { estimateTokens, parseJson } from '../lib/utils';
@@ -10,6 +10,19 @@ import { IconButton, Select, TextArea, TextInput, toast } from './ui';
 const ROLES: Role[] = ['system', 'developer', 'user', 'assistant', 'tool'];
 
 const ROLE_OPTIONS = ROLES.map((role) => ({ value: role, label: role }));
+
+interface TouchDrag {
+  pointerId: number;
+  id: string;
+  startX: number;
+  startY: number;
+  x: number;
+  y: number;
+  active: boolean;
+  targetId: string | null;
+  frame: number | null;
+  card: HTMLElement | null;
+}
 
 function messageChars(message: Message): number {
   return (message.content?.length ?? 0) + (message.reasoning_content?.length ?? 0);
@@ -39,8 +52,111 @@ export function MessagesPanel() {
   const messages = state.workspace.messages;
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
-  const startDrag = useCallback((id: string) => setDragId(id), []);
-  const endDrag = useCallback(() => { setDragId(null); setOverId(null); }, []);
+  const listRef = useRef<HTMLDivElement>(null);
+  const touchDrag = useRef<TouchDrag | null>(null);
+
+  useEffect(() => () => {
+    if (touchDrag.current?.frame != null) cancelAnimationFrame(touchDrag.current.frame);
+    touchDrag.current?.card?.setAttribute('draggable', 'true');
+    touchDrag.current = null;
+  }, []);
+
+  // Native HTML drag-and-drop does not work reliably with touch. Capture only
+  // the dedicated handle, leaving ordinary scrolling and text editing intact.
+  const updateTouchTarget = useCallback(() => {
+    const drag = touchDrag.current;
+    const list = listRef.current;
+    const pane = list?.closest<HTMLElement>('.ds-work__pane');
+    if (!drag?.active || !list || !pane) return;
+    const bounds = pane.getBoundingClientRect();
+    const inside = drag.x >= bounds.left - 24 && drag.x <= bounds.right + 24 &&
+      drag.y >= bounds.top - 24 && drag.y <= bounds.bottom + 24;
+    const y = Math.max(bounds.top + 1, Math.min(bounds.bottom - 1, drag.y));
+    let target: string | null = null;
+    if (inside) {
+      let nearest = Infinity;
+      for (const card of list.querySelectorAll<HTMLElement>('.ds-msg[data-message-id]')) {
+        const rect = card.getBoundingClientRect();
+        const distance = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0;
+        if (distance < nearest) {
+          nearest = distance;
+          target = card.dataset.messageId ?? null;
+        }
+      }
+    }
+    const next = target === drag.id ? null : target;
+    if (drag.targetId !== next) {
+      drag.targetId = next;
+      setOverId(next);
+    }
+
+    const edge = Math.min(64, bounds.height / 4);
+    let velocity = 0;
+    if (inside && y < bounds.top + edge) velocity = -Math.ceil(16 * (bounds.top + edge - y) / edge);
+    if (inside && y > bounds.bottom - edge) velocity = Math.ceil(16 * (y - (bounds.bottom - edge)) / edge);
+    const canScroll = velocity < 0 ? pane.scrollTop > 0 :
+      velocity > 0 && pane.scrollTop + pane.clientHeight < pane.scrollHeight - 1;
+    if (canScroll && drag.frame === null) {
+      drag.frame = requestAnimationFrame(() => {
+        if (touchDrag.current !== drag) return;
+        drag.frame = null;
+        pane.scrollTop += velocity;
+        updateTouchTarget();
+      });
+    } else if (!canScroll && drag.frame !== null) {
+      cancelAnimationFrame(drag.frame);
+      drag.frame = null;
+    }
+  }, []);
+
+  const touchStart = useCallback((id: string, event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.pointerType === 'mouse' || !event.isPrimary || event.button !== 0 || touchDrag.current) return;
+    // Touch and pen pointers have implicit capture on their original target.
+    const card = event.currentTarget.closest<HTMLElement>('.ds-msg');
+    // Prevent a mobile browser's native HTML drag from taking over a long press.
+    card?.setAttribute('draggable', 'false');
+    touchDrag.current = {
+      pointerId: event.pointerId, id, startX: event.clientX, startY: event.clientY,
+      x: event.clientX, y: event.clientY, active: false, targetId: null, frame: null, card,
+    };
+  }, []);
+  const touchMove = useCallback((event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = touchDrag.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    if (!drag.active && Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= 6) {
+      drag.active = true;
+      event.currentTarget.dataset.dragMoved = 'true';
+      setDragId(drag.id);
+    }
+    if (drag.active) updateTouchTarget();
+  }, [updateTouchTarget]);
+  const touchEnd = useCallback((event: ReactPointerEvent<HTMLButtonElement>, cancel = false) => {
+    const drag = touchDrag.current;
+    if (!drag || drag.pointerId !== event.pointerId) return false;
+    if (!cancel && drag.active) {
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      updateTouchTarget();
+    }
+    if (drag.frame !== null) cancelAnimationFrame(drag.frame);
+    touchDrag.current = null;
+    drag.card?.setAttribute('draggable', 'true');
+    if (!cancel && drag.active && drag.targetId) {
+      dispatch({ type: 'message/reorder', fromId: drag.id, toId: drag.targetId });
+    }
+    setDragId(null);
+    setOverId(null);
+    return !cancel && !drag.active;
+  }, [dispatch, updateTouchTarget]);
+
+  const startDrag = useCallback((id: string) => {
+    if (touchDrag.current) return false;
+    setDragId(id);
+    return true;
+  }, []);
+  const endDrag = useCallback(() => { if (!touchDrag.current) { setDragId(null); setOverId(null); } }, []);
   const dragOver = useCallback((id: string) => {
     if (dragId && dragId !== id) setOverId(id);
   }, [dragId]);
@@ -70,10 +186,11 @@ export function MessagesPanel() {
             <span>{imageCount} 张图片（用量另计）</span>
           </>
         )}
+        <span className="ds-messages__reorder-hint">按住左侧手柄排序</span>
         <span className="ds-muted">估算，仅供参考</span>
       </div>
 
-      <div className="ds-messages__list">
+      <div className="ds-messages__list" ref={listRef}>
         {messages.map((message, index) => (
           <MessageCard
             key={message.id}
@@ -87,6 +204,10 @@ export function MessagesPanel() {
             onDragEnd={endDrag}
             onDragOver={dragOver}
             onDrop={drop}
+            onTouchStart={touchStart}
+            onTouchMove={touchMove}
+            onTouchEnd={touchEnd}
+            dropPosition={overId === message.id && dragId ? (messages.findIndex((item) => item.id === dragId) < index ? 'after' : 'before') : undefined}
           />
         ))}
       </div>
@@ -99,7 +220,7 @@ export function MessagesPanel() {
       </details>
 
       <p className="ds-hint-block">
-        提示：消息会按顺序进入 <code>messages</code> 数组；assistant 消息可以随意改写（包括 reasoning_content），用来构造任意的多轮上下文。
+        提示：按住消息前的手柄拖动排序，也可在更多操作中上移或下移。消息会按顺序进入 <code>messages</code> 数组；assistant 消息可以随意改写（包括 reasoning_content），用来构造任意的多轮上下文。
       </p>
     </div>
   );
@@ -112,14 +233,19 @@ interface CardProps {
   dispatch: ReturnType<typeof useStudio>['dispatch'];
   dragging: boolean;
   dropTarget: boolean;
-  onDragStart: (id: string) => void;
+  onDragStart: (id: string) => boolean;
   onDragEnd: () => void;
   onDragOver: (id: string) => void;
   onDrop: (id: string) => void;
+  onTouchStart: (id: string, event: ReactPointerEvent<HTMLButtonElement>) => void;
+  onTouchMove: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+  onTouchEnd: (event: ReactPointerEvent<HTMLButtonElement>, cancel?: boolean) => boolean;
+  dropPosition?: 'before' | 'after';
 }
 
-const MessageCard = memo(function MessageCard({ message, index, total, dispatch, dragging, dropTarget, onDragStart, onDragEnd, onDragOver, onDrop }: CardProps) {
+const MessageCard = memo(function MessageCard({ message, index, total, dispatch, dragging, dropTarget, onDragStart, onDragEnd, onDragOver, onDrop, onTouchStart, onTouchMove, onTouchEnd, dropPosition }: CardProps) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLDetailsElement>(null);
   const update = (patch: Partial<Message>) => {
     dispatch({ type: 'message/update', id: message.id, patch });
   };
@@ -190,12 +316,13 @@ const MessageCard = memo(function MessageCard({ message, index, total, dispatch,
 
   return (
     <article
-      className={`ds-msg role-${message.role} ${dragging ? 'is-dragging' : ''} ${dropTarget ? 'is-drop' : ''}`}
+      className={`ds-msg role-${message.role} ${dragging ? 'is-dragging' : ''} ${dropTarget ? `is-drop is-drop-${dropPosition}` : ''}`}
+      data-message-id={message.id}
       draggable
       onDragStart={(event) => {
+        if (!onDragStart(message.id)) { event.preventDefault(); return; }
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', message.id);
-        onDragStart(message.id);
       }}
       onDragEnd={onDragEnd}
       onDragOver={(event) => {
@@ -210,9 +337,39 @@ const MessageCard = memo(function MessageCard({ message, index, total, dispatch,
       <div className="ds-msg__rail" aria-hidden="true" />
       <div className="ds-msg__inner">
         <header className="ds-msg__head">
-          <span className="ds-msg__grip" title="拖拽排序">
-            <Icon name="grip" size={12} />
-          </span>
+          <button
+            type="button"
+            className="ds-msg__grip"
+            aria-label={`消息 ${index + 1} 排序：按住拖动或点击选择移动操作`}
+            aria-keyshortcuts="ArrowUp ArrowDown"
+            title="按住拖动排序；也可以点击打开移动操作"
+            onPointerDown={(event) => { delete event.currentTarget.dataset.dragMoved; delete event.currentTarget.dataset.touchHandled; onTouchStart(message.id, event); }}
+            onPointerMove={onTouchMove}
+            onPointerUp={(event) => {
+              const tapped = onTouchEnd(event);
+              if (event.pointerType !== 'mouse') event.currentTarget.dataset.touchHandled = 'true';
+              if (tapped && menuRef.current && getComputedStyle(menuRef.current).display !== 'none') menuRef.current.open = !menuRef.current.open;
+            }}
+            onPointerCancel={(event) => onTouchEnd(event, true)}
+            onLostPointerCapture={(event) => onTouchEnd(event, true)}
+            onClick={(event) => {
+              if (event.detail !== 0 && (event.currentTarget.dataset.dragMoved || event.currentTarget.dataset.touchHandled)) {
+                delete event.currentTarget.dataset.dragMoved;
+                delete event.currentTarget.dataset.touchHandled;
+                return;
+              }
+              delete event.currentTarget.dataset.dragMoved;
+              delete event.currentTarget.dataset.touchHandled;
+              if (menuRef.current && getComputedStyle(menuRef.current).display !== 'none') menuRef.current.open = !menuRef.current.open;
+              else toast('使用箭头键移动，或按住拖动排序');
+            }}
+            onKeyDown={(event) => {
+              const direction = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+              if (direction) { event.preventDefault(); dispatch({ type: 'message/move', id: message.id, direction }); }
+            }}
+          >
+            <Icon name="grip" size={14} />
+          </button>
           <Select
             className="ds-role-select"
             value={message.role}
@@ -264,7 +421,7 @@ const MessageCard = memo(function MessageCard({ message, index, total, dispatch,
             onClick={() => dispatch({ type: 'message/remove', id: message.id })}
           />
           </div>
-          <details className="ds-action-menu ds-msg__menu">
+          <details ref={menuRef} className="ds-action-menu ds-msg__menu">
             <summary aria-label={`消息 ${index + 1} 更多操作`} title="更多操作"><Icon name="more" size={16} /></summary>
             <div className="ds-action-menu__items" onClick={(event) => { if ((event.target as HTMLElement).closest('button')) event.currentTarget.closest('details')?.removeAttribute('open'); }}>
               <button type="button" disabled={index === 0} onClick={() => dispatch({ type: 'message/move', id: message.id, direction: -1 })}>上移</button>

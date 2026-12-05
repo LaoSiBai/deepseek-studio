@@ -419,6 +419,8 @@
   font-weight: 600;
 }
 
+.ds-messages__reorder-hint { display: none; }
+
 .ds-dot-sep {
   width: 2px;
   height: 2px;
@@ -481,6 +483,20 @@
   box-shadow: 0 0 0 1px rgba(77, 107, 254, 0.4);
 }
 
+.ds-msg.is-drop::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--accent-hi);
+  z-index: 2;
+}
+
+.ds-msg.is-drop-before::after { top: -5px; }
+.ds-msg.is-drop-after::after { bottom: -5px; }
+
 .ds-msg__rail {
   width: 3px;
   flex: none;
@@ -509,12 +525,20 @@
   opacity: 0;
   cursor: grab;
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 2px;
+  border: 0;
+  background: transparent;
   border-radius: 4px;
   flex: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-.ds-msg:hover .ds-msg__grip {
+.ds-msg:hover .ds-msg__grip,
+.ds-msg__grip:focus-visible {
   opacity: 0.8;
 }
 

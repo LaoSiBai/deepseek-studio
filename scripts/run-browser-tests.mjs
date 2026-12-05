@@ -35,6 +35,7 @@ try {
   const tests = [
     'scripts/ui-smoke-2.mjs',
     'scripts/ui-mobile-check.mjs',
+    'scripts/ui-touch-reorder-check.mjs',
     'scripts/ui-robustness-check.mjs',
     'scripts/ui-protocols-check.mjs',
     'scripts/ui-imagegen-check.mjs',

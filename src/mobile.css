@@ -483,6 +483,24 @@
     background: transparent;
   }
 }
+@media (hover: none), (pointer: coarse), (any-pointer: coarse), (max-width: 1199px) {
+  .ds-app .ds-msg__grip {
+    width: 44px;
+    height: 44px;
+    opacity: 1;
+    color: var(--text-dim);
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .ds-app .ds-msg__grip svg { width: 16px; height: 16px; }
+  .ds-app .ds-msg:hover .ds-msg__grip,
+  .ds-app .ds-msg__grip:focus-visible { opacity: 1; }
+  .ds-app .ds-msg__head { flex-wrap: wrap; }
+  .ds-app .ds-msg__menu { display: block; }
+  .ds-app .ds-msg__menu > summary,
+  .ds-app .ds-msg__menu .ds-action-menu__items button { min-width: 44px; min-height: 44px; }
+  .ds-app .ds-messages__reorder-hint { display: inline; color: var(--text-dim); }
+}
 /* Preserve drafts and scroll containers across mode switches. */
 .ds-mode-group {
   display: contents;
