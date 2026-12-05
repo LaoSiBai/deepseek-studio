@@ -1,0 +1,163 @@
+/* Motion never delays the state change that caused it. */
+:root {
+  --motion-panel: 280ms;
+  --motion-quick: 180ms;
+  --motion-ease: cubic-bezier(.22, .8, .25, 1);
+  --motion-fade: 130ms;
+}
+@media (min-width: 1200px) {
+  :root { --motion-panel: 200ms; --motion-quick: 150ms; }
+}
+
+/* The drawer remains mounted; inert and pointer-events change immediately. */
+@media (max-width: 1199px) {
+  .ds-app .ds-sidebar, .ds-app .ds-sidebar.is-collapsed {
+    transition: transform var(--motion-panel) var(--motion-ease);
+    pointer-events: none;
+  }
+  .ds-app.drawer-open .ds-sidebar { pointer-events: auto; }
+  .ds-app .ds-mobile-backdrop {
+    display: block;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-panel) var(--motion-ease);
+  }
+  .ds-app.drawer-open .ds-mobile-backdrop { opacity: 1; pointer-events: auto; }
+}
+
+/* Both studio and the other modes use the same persistent settings dialog. */
+.ds-app .ds-endpoint--dialog {
+  visibility: hidden;
+  pointer-events: none;
+  background: rgba(0, 0, 0, 0);
+  transition: background-color var(--motion-panel) var(--motion-ease), visibility 0s linear var(--motion-panel);
+}
+.ds-app .ds-endpoint--dialog.is-open {
+  visibility: visible;
+  pointer-events: auto;
+  background: rgba(0, 0, 0, .65);
+  transition-delay: 0s, 0s;
+}
+.ds-app .ds-endpoint--dialog .ds-endpoint__controls {
+  transform: translateX(100%);
+  transition: transform var(--motion-panel) var(--motion-ease);
+}
+.ds-app .ds-endpoint--dialog.is-open .ds-endpoint__controls { transform: translateX(0); }
+.ds-app .ds-endpoint--dialog .ds-provider { flex: 1 1 100%; }
+@starting-style {
+  .ds-app .ds-endpoint--dialog.is-open { background: rgba(0, 0, 0, 0); }
+  .ds-app .ds-endpoint--dialog.is-open .ds-endpoint__controls { transform: translateX(100%); }
+}
+
+/* Moving selection indicators do not replace the controls or their focus. */
+.ds-worktabs, .ds-modeswitch { position: relative; }
+.ds-worktabs__indicator, .ds-modeswitch__indicator {
+  position: absolute;
+  left: 0;
+  width: var(--indicator-width, 0px);
+  transform: translateX(var(--indicator-x, 0px));
+  pointer-events: none;
+  opacity: 0;
+}
+.is-measured > .ds-worktabs__indicator, .is-measured > .ds-modeswitch__indicator {
+  opacity: 1;
+  transition: transform var(--motion-quick) var(--motion-ease), width var(--motion-quick) var(--motion-ease), opacity var(--motion-fade);
+}
+.ds-worktabs__indicator {
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent-hi);
+  box-shadow: 0 0 8px rgba(107, 133, 255, .6);
+}
+.ds-tab.is-active::after { display: none; }
+.ds-modeswitch__indicator {
+  top: 2px;
+  bottom: 2px;
+  border-radius: 5px;
+  background: var(--panel-3);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+}
+.ds-modeswitch button { position: relative; z-index: 1; }
+.ds-modeswitch button.is-active { background: transparent; box-shadow: none; }
+
+@keyframes ds-motion-enter-forward { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes ds-motion-enter-backward { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes ds-motion-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ds-motion-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+.ds-work__pane:not([hidden])[data-direction="forward"],
+.ds-mode-group:not([hidden])[data-direction="forward"] > .ds-chat,
+.ds-mode-group:not([hidden])[data-direction="forward"] > .ds-imagegen,
+.ds-mode-group:not([hidden])[data-direction="forward"] > .ds-main > .ds-work,
+.ds-mode-group:not([hidden])[data-direction="forward"] > .ds-response {
+  animation: ds-motion-enter-forward var(--motion-quick) var(--motion-ease);
+}
+.ds-work__pane:not([hidden])[data-direction="backward"],
+.ds-mode-group:not([hidden])[data-direction="backward"] > .ds-chat,
+.ds-mode-group:not([hidden])[data-direction="backward"] > .ds-imagegen,
+.ds-mode-group:not([hidden])[data-direction="backward"] > .ds-main > .ds-work,
+.ds-mode-group:not([hidden])[data-direction="backward"] > .ds-response {
+  animation: ds-motion-enter-backward var(--motion-quick) var(--motion-ease);
+}
+@media (max-width: 700px), (max-width: 999px) and (max-height: 500px) {
+  .ds-app.show-response .ds-response { animation: ds-motion-enter-forward var(--motion-quick) var(--motion-ease) !important; }
+  .ds-app:not(.show-response) .ds-main > .ds-work { animation: ds-motion-enter-backward var(--motion-quick) var(--motion-ease); }
+}
+
+.ds-action-menu[open] > .ds-action-menu__items, .ds-msg-add[open] > .ds-msg-add__roles,
+.ds-chat-msg:not([data-motion-complete]), .ds-chat-error, .ds-chat__resume, .ds-imagegen__card:not([data-motion-complete]),
+.ds-imagegen__loading, .ds-preset, .ds-history {
+  animation: ds-motion-rise var(--motion-quick) var(--motion-ease);
+}
+.ds-app button, .ds-action-menu > summary, .ds-msg-add > summary {
+  transition: color var(--motion-fade), background-color var(--motion-fade), border-color var(--motion-fade), transform 90ms ease;
+}
+.ds-app button:active:not(:disabled), .ds-action-menu > summary:active, .ds-msg-add > summary:active { transform: scale(.97); }
+
+/* Touch moves the original card, so even image-heavy messages are not copied. */
+.ds-messages__list { position: relative; }
+.ds-native-drag-overlay { position: absolute; inset: 0; z-index: 50; }
+.ds-messages__list[data-touch-dragging] .ds-msg,
+.ds-messages__list[data-native-dragging] .ds-msg { transition: transform var(--motion-quick) var(--motion-ease); }
+.ds-messages__list[data-touch-dragging] .ds-msg[data-touch-source] {
+  z-index: 40;
+  opacity: 1;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .38), 0 0 0 1px var(--accent-hi);
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-app button, .ds-action-menu > summary, .ds-msg-add > summary { transition: color var(--motion-fade), background-color var(--motion-fade); }
+  .ds-app button:active:not(:disabled), .ds-action-menu > summary:active, .ds-msg-add > summary:active { transform: none; }
+  .is-measured > .ds-worktabs__indicator, .is-measured > .ds-modeswitch__indicator { transition: none; }
+  .ds-app .ds-endpoint--dialog { opacity: 0; transition: opacity var(--motion-fade), visibility 0s linear var(--motion-fade); }
+  .ds-app .ds-endpoint--dialog.is-open { opacity: 1; transition-delay: 0s, 0s; }
+  @starting-style { .ds-app .ds-endpoint--dialog.is-open { opacity: 0; } }
+  .ds-app .ds-endpoint--dialog .ds-endpoint__controls,
+  .ds-app .ds-endpoint--dialog.is-open .ds-endpoint__controls { transform: none; transition: none; }
+  .ds-work__pane:not([hidden])[data-direction],
+  .ds-mode-group:not([hidden])[data-direction] > .ds-chat,
+  .ds-mode-group:not([hidden])[data-direction] > .ds-imagegen,
+  .ds-mode-group:not([hidden])[data-direction] > .ds-main > .ds-work,
+  .ds-mode-group:not([hidden])[data-direction] > .ds-response,
+  .ds-app.show-response .ds-response, .ds-app:not(.show-response) .ds-main > .ds-work,
+  .ds-action-menu[open] > .ds-action-menu__items, .ds-msg-add[open] > .ds-msg-add__roles,
+  .ds-chat-msg:not([data-motion-complete]), .ds-chat-error, .ds-chat__resume, .ds-imagegen__card:not([data-motion-complete]), .ds-imagegen__loading,
+  .ds-preset, .ds-history, .ds-toast, .ds-endpoint__advanced {
+    animation: ds-motion-fade var(--motion-fade) ease !important;
+  }
+  .ds-pulse, .ds-chat-typing i, .ds-caret { animation: none !important; }
+  .ds-messages__list[data-touch-dragging] .ds-msg,
+  .ds-messages__list[data-native-dragging] .ds-msg { transition: none; }
+  @media (max-width: 1199px) {
+    .ds-app .ds-sidebar, .ds-app .ds-sidebar.is-collapsed {
+      transform: none;
+      visibility: hidden;
+      opacity: 0;
+      transition: opacity var(--motion-fade), visibility 0s linear var(--motion-fade);
+    }
+    .ds-app.drawer-open .ds-sidebar { transform: none; visibility: visible; opacity: 1; transition-delay: 0s, 0s; }
+    .ds-app .ds-mobile-backdrop { transition: opacity var(--motion-fade); }
+  }
+}

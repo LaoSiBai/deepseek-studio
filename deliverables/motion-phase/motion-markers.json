@@ -1,0 +1,29 @@
+{
+  "frames": 265,
+  "markers": [
+    {
+      "name": "settings-open",
+      "seconds": 0.08
+    },
+    {
+      "name": "settings-close",
+      "seconds": 0.92
+    },
+    {
+      "name": "drawer",
+      "seconds": 1.45
+    },
+    {
+      "name": "tabs",
+      "seconds": 2.54
+    },
+    {
+      "name": "modes",
+      "seconds": 3.61
+    },
+    {
+      "name": "touch-reorder",
+      "seconds": 5.32
+    }
+  ]
+}

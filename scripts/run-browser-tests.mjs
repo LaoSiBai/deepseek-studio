@@ -1,12 +1,13 @@
 import { spawn } from 'node:child_process';
+import path from 'node:path';
 
 // The suite owns these loopback servers and never contacts a real provider.
 const env = { ...process.env, STUDIO_URL: 'http://127.0.0.1:5300/', MOCK_URL: 'http://127.0.0.1:5399' };
-const serverArgs = ['node_modules/vite/bin/vite.js'];
+const serverArgs = [path.resolve('node_modules/vite/bin/vite.js')];
 if (process.argv.includes('--production')) serverArgs.push('preview');
 serverArgs.push('--host', '127.0.0.1', '--port', '5300', '--strictPort');
 const children = [
-  spawn(process.execPath, serverArgs, { stdio: 'inherit', windowsHide: true, env }),
+  spawn(process.execPath, serverArgs, { cwd: process.env.STUDIO_TEST_ROOT || process.cwd(), stdio: 'inherit', windowsHide: true, env }),
   spawn(process.execPath, ['scripts/mock-server.mjs'], { stdio: 'inherit', windowsHide: true, env: { ...env, PORT: '5399' } }),
 ];
 const stop = () => { for (const child of children) child.kill(); };
@@ -32,16 +33,23 @@ try {
     }
     console.log('Production build revision: ' + version.revision);
   }
-  const tests = [
+  let tests = [
     'scripts/ui-smoke-2.mjs',
     'scripts/ui-mobile-check.mjs',
     'scripts/ui-touch-reorder-check.mjs',
+    'scripts/ui-mouse-reorder-check.mjs',
+    'scripts/ui-motion-check.mjs',
     'scripts/ui-robustness-check.mjs',
     'scripts/ui-protocols-check.mjs',
     'scripts/ui-imagegen-check.mjs',
     'scripts/ui-files-check.mjs',
   ];
   if (process.argv.includes('--performance')) tests.push('scripts/ui-performance-check.mjs', 'scripts/ui-stress-check.mjs');
+  const only = process.argv.find((arg) => arg.startsWith('--only='))?.slice('--only='.length);
+  if (only) {
+    tests = tests.filter((file) => file.endsWith(only));
+    if (!tests.length) throw new Error('No browser test matched: ' + only);
+  }
   for (const file of tests) {
     console.log('\nRUN ' + file);
     const test = spawn(process.execPath, [file], { stdio: 'inherit', windowsHide: true, env });

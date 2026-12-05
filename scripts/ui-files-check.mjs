@@ -42,6 +42,10 @@ await page.locator('.ds-files input[type=file]').setInputFiles(tmp);
 await page.waitForTimeout(800);
 const afterUpload = await page.locator('.ds-files__list').innerText().catch(() => '');
 check(afterUpload.includes('mock-report.pdf'), '上传后列表刷新');
+await page.getByRole('button', { name: '关闭连接设置' }).click();
+await page.waitForTimeout(350);
+await page.locator('.ds-main .ds-chip').filter({ hasText: '连接设置' }).click();
+check((await page.locator('.ds-files__list').innerText()).includes('mock-report.pdf'), '重新打开设置后保留文件列表');
 check(errors.length === 0, `无 JS 报错 (${errors.length})`);
 
 console.log(JSON.stringify({ results, errors, failures: results.filter((r) => r.startsWith('FAIL')) }, null, 2));

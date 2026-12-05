@@ -1,0 +1,139 @@
+<div id="message-reorder-study">
+  <div class="reorder-controls">
+    <label class="form-label" for="reorder-choice">拖动方式</label>
+    <select class="form-select" id="reorder-choice">
+      <option value="after" selected>松手后平滑落位</option>
+      <option value="during">跟手并实时让位</option>
+    </select>
+    <button type="button" class="btn" id="reorder-play">播放示意</button>
+  </div>
+  <div class="viz-dotted-background reorder-preview">
+    <div class="reorder-demo" aria-label="消息排序示意">
+      <div class="reorder-demo-head"><strong>上下文</strong><span>3 条消息</span></div>
+      <div class="reorder-stage">
+        <div class="reorder-list">
+          <div class="reorder-row" data-message="system"><span class="reorder-grip" aria-hidden="true">⠿</span><span><strong>system</strong><small>设定助手的角色</small></span></div>
+          <div class="reorder-row reorder-dragged" data-message="user"><span class="reorder-grip" aria-hidden="true">⠿</span><span><strong>user</strong><small>分析这次请求</small></span></div>
+          <div class="reorder-row" data-message="assistant"><span class="reorder-grip" aria-hidden="true">⠿</span><span><strong>assistant</strong><small>上一轮回复</small></span></div>
+        </div>
+        <div class="reorder-target" aria-hidden="true"></div>
+        <div class="reorder-pointer" aria-hidden="true"></div>
+      </div>
+      <div class="reorder-status" aria-live="polite">准备移动 user 消息</div>
+    </div>
+  </div>
+</div>
+<style>
+  #message-reorder-study { display: grid; gap: 12px; }
+  #message-reorder-study .reorder-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  #message-reorder-study .reorder-controls label { margin: 0; }
+  #message-reorder-study .reorder-controls select { max-width: 250px; }
+  #message-reorder-study .reorder-preview { padding: 12px; display: flex; justify-content: center; }
+  #message-reorder-study .reorder-demo { width: min(100%, 390px); overflow: hidden; color: #e5e7eb; background: #0d0e13; border: 1px solid #282a34; border-radius: 10px; font: 12px/1.45 system-ui, sans-serif; }
+  #message-reorder-study .reorder-demo * { box-sizing: border-box; }
+  #message-reorder-study .reorder-demo-head { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-bottom: 1px solid #242631; }
+  #message-reorder-study .reorder-demo-head span, #message-reorder-study .reorder-status { color: #a4a8b8; }
+  #message-reorder-study .reorder-stage { position: relative; padding: 12px; }
+  #message-reorder-study .reorder-list { display: grid; gap: 8px; }
+  #message-reorder-study .reorder-row { position: relative; display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 10px; border: 1px solid #30323c; border-radius: 8px; background: #171820; }
+  #message-reorder-study .reorder-row > span:last-child { display: grid; gap: 2px; }
+  #message-reorder-study .reorder-row strong { color: #dce3ff; font-weight: 500; }
+  #message-reorder-study .reorder-row small { color: #b8bdce; font: inherit; }
+  #message-reorder-study .reorder-grip { display: grid; place-items: center; width: 32px; height: 32px; color: #a4a8b8; border: 1px solid #343744; border-radius: 6px; }
+  #message-reorder-study .reorder-target { position: absolute; z-index: 3; top: 190px; left: 16px; right: 16px; height: 3px; border-radius: 3px; background: #7b92ff; opacity: 0; pointer-events: none; }
+  #message-reorder-study .reorder-pointer { position: absolute; z-index: 4; top: 97px; left: 30px; width: 14px; height: 14px; border: 2px solid #d6e1ff; border-radius: 50%; background: #5575ff; opacity: 0; pointer-events: none; }
+  #message-reorder-study .reorder-status { min-height: 34px; padding: 6px 12px; border-top: 1px solid #242631; }
+</style>
+<script>
+  (() => {
+    const root = document.getElementById('message-reorder-study');
+    const choice = root.querySelector('#reorder-choice');
+    const play = root.querySelector('#reorder-play');
+    const list = root.querySelector('.reorder-list');
+    const system = root.querySelector('[data-message="system"]');
+    const user = root.querySelector('[data-message="user"]');
+    const assistant = root.querySelector('[data-message="assistant"]');
+    const target = root.querySelector('.reorder-target');
+    const pointer = root.querySelector('.reorder-pointer');
+    const status = root.querySelector('.reorder-status');
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let active = [];
+    let generation = 0;
+
+    function reset() {
+      generation += 1;
+      active.forEach((animation) => animation.cancel());
+      active = [];
+      list.append(system, user, assistant);
+      user.style.zIndex = '';
+      pointer.style.opacity = '0';
+      target.style.opacity = '0';
+      status.textContent = '准备移动 user 消息';
+    }
+
+    function remember() {
+      if (window.openai?.setWidgetState) {
+        window.openai.setWidgetState({ modelContent: { approach: choice.value } }).catch(() => {});
+      }
+    }
+
+    function animate(element, frames, options) {
+      const animation = element.animate(frames, options);
+      active.push(animation);
+      return animation.finished.catch(() => {});
+    }
+
+    async function demonstrate() {
+      reset();
+      const run = generation;
+      if (reduced.matches) {
+        list.append(system, assistant, user);
+        status.textContent = 'user 已移到 assistant 下方';
+        return;
+      }
+      const duration = 700;
+      const options = { duration, easing: 'ease-in-out', fill: 'forwards' };
+      pointer.style.opacity = '1';
+      user.style.zIndex = '2';
+      status.textContent = '正在拖动 user 消息';
+
+      const moving = [animate(pointer, [{ transform: 'translateY(0)' }, { transform: 'translateY(62px)' }], options)];
+      if (choice.value === 'during') {
+        moving.push(animate(user, [{ transform: 'translateY(0)' }, { transform: 'translateY(62px)' }], options));
+        moving.push(animate(assistant, [{ transform: 'translateY(0)', offset: 0 }, { transform: 'translateY(0)', offset: 0.35 }, { transform: 'translateY(-62px)', offset: 1 }], options));
+      } else {
+        target.style.opacity = '1';
+        user.style.opacity = '0.55';
+      }
+      await Promise.all(moving);
+      if (run !== generation) return;
+
+      if (choice.value === 'after') {
+        const settle = { duration: 220, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' };
+        await Promise.all([
+          animate(user, [{ transform: 'translateY(0)' }, { transform: 'translateY(62px)' }], settle),
+          animate(assistant, [{ transform: 'translateY(0)' }, { transform: 'translateY(-62px)' }], settle),
+        ]);
+      }
+      if (run !== generation) return;
+      list.append(system, assistant, user);
+      active.forEach((animation) => animation.cancel());
+      active = [];
+      user.style.opacity = '';
+      user.style.zIndex = '';
+      pointer.style.opacity = '0';
+      target.style.opacity = '0';
+      status.textContent = 'user 已移到 assistant 下方';
+    }
+
+    function restore(state) {
+      const approach = state?.modelContent?.approach;
+      if (approach === 'after' || approach === 'during') choice.value = approach;
+    }
+
+    restore(window.openai?.widgetState);
+    window.addEventListener('openai:set_globals', (event) => restore(event.detail?.globals?.widgetState));
+    choice.addEventListener('change', () => { reset(); user.style.opacity = ''; remember(); });
+    play.addEventListener('click', () => { user.style.opacity = ''; void demonstrate(); });
+  })();
+</script>

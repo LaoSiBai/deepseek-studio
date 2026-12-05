@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStudio } from '../state/studio';
+import { finishMotionEntry } from '../lib/useMotion';
 import { generateImages, imageToBlobUrl, type GeneratedImage } from '../lib/imagegen';
 import { Icon } from './Icons';
 import { toast } from './ui';
@@ -234,7 +235,7 @@ export function ImagePanel({ onConfigureKey }: { onConfigureKey: () => void }) {
             </div>
             <div className="ds-imagegen__grid">
               {items.map((item, index) => (
-                <figure className="ds-imagegen__card" key={`${item.url ?? item.b64 ?? 'err'}-${index}`}>
+                <figure className="ds-imagegen__card" key={`${item.url ?? item.b64 ?? 'err'}-${index}`} onAnimationEnd={finishMotionEntry}>
                   {item.error ? (
                     <div className="ds-imagegen__failed">{item.error}</div>
                   ) : (

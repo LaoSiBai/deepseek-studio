@@ -94,7 +94,7 @@ type Action =
   | { type: 'run/commit'; message: Message; expectedMessages: Message[] }
   | { type: 'message/remove'; id: string }
   | { type: 'message/move'; id: string; direction: -1 | 1 }
-  | { type: 'message/reorder'; fromId: string; toId: string }
+  | { type: 'message/reorder'; fromId: string; toId: string; expectedMessages?: Message[] }
   | { type: 'message/duplicate'; id: string }
   | { type: 'messages/set'; messages: Message[] }
   | { type: 'raw-mode'; on: boolean; body?: string }
@@ -239,6 +239,7 @@ function reducer(state: StudioState, action: Action): StudioState {
     }
 
     case 'message/reorder': {
+      if (action.expectedMessages && state.workspace.messages !== action.expectedMessages) return state;
       const messages = [...state.workspace.messages];
       const from = messages.findIndex((message) => message.id === action.fromId);
       const to = messages.findIndex((message) => message.id === action.toId);

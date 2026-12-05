@@ -17,6 +17,7 @@ import { ImagePanel } from './components/ImagePanel';
 import { ToastHost, toast } from './components/ui';
 import { Icon } from './components/Icons';
 import { useDrawerLayout, useSinglePaneLayout } from './lib/useMediaQuery';
+import { useMotionDirection, useSlidingIndicator } from './lib/useMotion';
 
 type WorkTab = 'messages' | 'params' | 'raw';
 type Mode = 'studio' | 'chat' | 'image';
@@ -28,6 +29,8 @@ const WORK_TABS: { id: WorkTab; label: string }[] = [
 ];
 
 const MODE_KEY = 'dss.mode.v1';
+const MODE_ORDER: readonly Mode[] = ['studio', 'chat', 'image'];
+const TAB_ORDER: readonly WorkTab[] = ['messages', 'params', 'raw'];
 
 function applyRunEvents(run: RunState, events: RunEvent[]): RunState {
   const next = { ...run };
@@ -87,6 +90,17 @@ function Studio() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mobilePane, setMobilePane] = useState<'edit' | 'response'>('edit');
   const [sharedSettingsOpen, setSharedSettingsOpen] = useState(false);
+  const [settingsEverOpened, setSettingsEverOpened] = useState(false);
+  const [settingsPresent, setSettingsPresent] = useState(false);
+  useEffect(() => {
+    if (sharedSettingsOpen) { setSettingsPresent(true); return; }
+    const timer = window.setTimeout(() => setSettingsPresent(false), 300);
+    return () => window.clearTimeout(timer);
+  }, [sharedSettingsOpen]);
+  const openSharedSettings = useCallback(() => { setSettingsEverOpened(true); setSharedSettingsOpen(true); }, []);
+  const modeDirection = useMotionDirection(mode, MODE_ORDER);
+  const tabDirection = useMotionDirection(tab, TAB_ORDER);
+  const workTabsRef = useSlidingIndicator(tab);
   const isSingle = useSinglePaneLayout();
   const isDrawer = useDrawerLayout();
   const abortRef = useRef<AbortController | null>(null);
@@ -136,15 +150,19 @@ function Studio() {
     };
   }, []);
 
+  const closeDrawer = useCallback(() => {
+    if (document.activeElement?.closest('.ds-sidebar')) document.querySelector<HTMLElement>('.ds-brand__collapse')?.focus();
+    setDrawerOpen(false);
+  }, []);
   const toggleSidebar = useCallback(() => {
     if (isDrawer) {
-      setDrawerOpen((value) => !value);
+      if (drawerOpen) closeDrawer();
+      else setDrawerOpen(true);
     } else {
       setSidebarCollapsed((value) => !value);
     }
-  }, [isDrawer]);
+  }, [isDrawer, drawerOpen, closeDrawer]);
 
-  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const closeSharedSettings = useCallback(() => setSharedSettingsOpen(false), []);
   const isRequestActive = useCallback(() => Boolean(abortRef.current), []);
 
@@ -610,27 +628,28 @@ function Studio() {
       )}
       <ToastHost />
       <div className="ds-body">
-        <MemoSidebar collapsed={sidebarCollapsed} running={Boolean(running)} isRequestActive={isRequestActive} onNavigate={closeDrawer} />
-        <div className="ds-mobile-backdrop" onClick={closeDrawer} />
+        <MemoSidebar collapsed={sidebarCollapsed} running={Boolean(running)} isRequestActive={isRequestActive} onNavigate={closeDrawer} inactive={isDrawer && !drawerOpen} />
+        <div className="ds-mobile-backdrop" onClick={closeDrawer} aria-hidden="true" />
 
-        <div className="ds-mode-group" hidden={mode !== 'image'}>
-          <ImagePanel onConfigureKey={() => setSharedSettingsOpen(true)} />
+        <div className="ds-mode-group" hidden={mode !== 'image'} data-direction={modeDirection}>
+          <ImagePanel onConfigureKey={openSharedSettings} />
         </div>
-        <div className="ds-mode-group" hidden={mode !== 'chat'}>
+        <div className="ds-mode-group" hidden={mode !== 'chat'} data-direction={modeDirection}>
           <ChatPanel
             run={run}
             running={Boolean(running)}
             onSend={sendChat}
             onSendExisting={sendExisting}
             onStop={stop}
-            onConfigureConnection={() => setSharedSettingsOpen(true)}
+            onConfigureConnection={openSharedSettings}
           />
         </div>
-        <div className="ds-mode-group" hidden={mode !== 'studio'}>
+        <div className="ds-mode-group" hidden={mode !== 'studio'} data-direction={modeDirection}>
             <main className="ds-main">
-          <MemoEndpointPanel />
+          <MemoEndpointPanel onOpen={openSharedSettings} />
 
-          <div className="ds-worktabs">
+          <div className="ds-worktabs" ref={workTabsRef}>
+            <span className="ds-worktabs__indicator" aria-hidden="true" />
             {WORK_TABS.map((item) => (
               <button
                 key={item.id}
@@ -652,9 +671,9 @@ function Studio() {
           </div>
 
           <div className="ds-work">
-            <div className="ds-work__pane" hidden={tab !== 'messages'}><MemoMessagesPanel /></div>
-            <div className="ds-work__pane" hidden={tab !== 'params'}><MemoParamsPanel /></div>
-            <div className="ds-work__pane" hidden={tab !== 'raw'}><RawPanel build={build} active={tab === 'raw'} pending={rawValidationPending} /></div>
+            <div className="ds-work__pane" hidden={tab !== 'messages'} data-direction={tabDirection}><MemoMessagesPanel active={mode === 'studio' && tab === 'messages' && (!isSingle || mobilePane === 'edit')} /></div>
+            <div className="ds-work__pane" hidden={tab !== 'params'} data-direction={tabDirection}><MemoParamsPanel /></div>
+            <div className="ds-work__pane" hidden={tab !== 'raw'} data-direction={tabDirection}><RawPanel build={build} active={tab === 'raw'} pending={rawValidationPending} /></div>
           </div>
 
           <footer className="ds-statusbar">
@@ -677,7 +696,7 @@ function Studio() {
               onStop={stop}
             />
         </div>
-        {mode !== 'studio' && sharedSettingsOpen && <EndpointPanel settingsOnly onClose={closeSharedSettings} />}
+        {settingsEverOpened && <EndpointPanel settingsOnly open={sharedSettingsOpen} present={sharedSettingsOpen || settingsPresent} onClose={closeSharedSettings} />}
       </div>
 
       {mode === 'studio' && isSingle && (

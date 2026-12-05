@@ -2,6 +2,7 @@ import { useStudio } from '../state/studio';
 import type { RunState } from '../types';
 import { Icon } from './Icons';
 import { toast } from './ui';
+import { useSlidingIndicator } from '../lib/useMotion';
 
 interface Props {
   mode: 'studio' | 'chat' | 'image';
@@ -35,6 +36,7 @@ export function TopBar({
   const { state, dispatch } = useStudio();
   const running = run?.phase === 'running';
   const activePreset = state.presets.find((preset) => preset.id === state.activePresetId);
+  const modeSwitchRef = useSlidingIndicator(mode);
 
   const save = () => {
     if (!state.workspace.endpoint.model.trim()) {
@@ -81,7 +83,8 @@ export function TopBar({
       </div>
 
       <div className="ds-topbar__center">
-        <div className="ds-modeswitch" role="group" aria-label="工作模式">
+        <div className="ds-modeswitch" role="group" aria-label="工作模式" ref={modeSwitchRef}>
+          <span className="ds-modeswitch__indicator" aria-hidden="true" />
           <button
             type="button"
             className={mode === 'studio' ? 'is-active' : ''}

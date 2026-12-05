@@ -62,13 +62,32 @@ async function move(client, page, origin, destination) {
     await page.waitForTimeout(20);
   }
 }
+async function releaseTarget(client, page) {
+  await page.evaluate(() => {
+    document.addEventListener('pointerup', () => {
+      window.__touchReleaseTarget = document.querySelector('.ds-msg.is-drop')?.getAttribute('data-message-id') ?? null;
+    }, { capture: true, once: true });
+  });
+  await touch(client, 'touchEnd');
+  return page.evaluate(() => window.__touchReleaseTarget);
+}
 
 try {
   {
     const { context, page, client } = await setup({ width: 390, height: 844 }, 4);
+    const beforeSource = await card(page, 'touch-0').boundingBox();
+    const beforeSibling = await card(page, 'touch-1').boundingBox();
     let origin = await begin(client, page, 'touch-0');
-    await move(client, page, origin, await point(card(page, 'touch-2')));
+    const destination = await point(card(page, 'touch-2'));
+    await move(client, page, origin, destination);
     await page.waitForSelector('.ds-msg.is-drop-after[data-message-id="touch-2"]');
+    const movingSource = await card(page, 'touch-0').boundingBox();
+    const movingSibling = await card(page, 'touch-1').boundingBox();
+    assert.ok(Math.abs((movingSource.y - beforeSource.y) - (destination.y - origin.y)) < 5, 'original card follows the finger');
+    assert.ok(movingSibling.y < beforeSibling.y - 10, 'sibling visibly moves aside before release');
+    assert.deepEqual(await order(page), ['touch-0', 'touch-1', 'touch-2', 'touch-3'], 'drag preview leaves committed DOM order unchanged');
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('dss.workspace.v1')).messages.map((m) => m.id)),
+      ['touch-0', 'touch-1', 'touch-2', 'touch-3'], 'drag preview does not persist changes');
     await touch(client, 'touchEnd');
     assert.equal(await card(page, 'touch-0').getAttribute('draggable'), 'true', 'native desktop drag is restored');
     assert.deepEqual(await order(page), ['touch-1', 'touch-2', 'touch-0', 'touch-3'], 'downward touch drag inserts after target');
@@ -145,9 +164,9 @@ try {
     const bounds = await pane.boundingBox();
     await move(client, page, origin, { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height - 4 });
     await page.waitForFunction(() => document.querySelector('.ds-work__pane').scrollTop > 350, null, { timeout: 6000 });
-    const target = await page.locator('.ds-msg.is-drop').getAttribute('data-message-id');
-    assert.ok(target && target !== 'touch-0', 'auto-scroll selects a later target');
-    await touch(client, 'touchEnd');
+    assert.ok(await page.locator('.ds-msg.is-drop').count(), 'auto-scroll selects a later target');
+    const target = await releaseTarget(client, page);
+    assert.ok(target && target !== 'touch-0', 'release indicates a later target');
     const after = await order(page);
     assert.equal(after.indexOf('touch-0'), Number(target.split('-')[1]), 'long drag inserts at the indicated position');
     assert.equal(new Set(after).size, 14, 'long drag preserves every message');
@@ -160,9 +179,9 @@ try {
     const upperBounds = await pane.boundingBox();
     await move(client, page, origin, { x: upperBounds.x + upperBounds.width / 2, y: upperBounds.y + 4 });
     await page.waitForFunction((start) => document.querySelector('.ds-work__pane').scrollTop < start - 100, fromScroll, { timeout: 6000 });
-    const upperTarget = await page.locator('.ds-msg.is-drop').getAttribute('data-message-id');
-    assert.ok(upperTarget && after.indexOf(upperTarget) < after.indexOf('touch-0'), 'upward auto-scroll selects an earlier target');
-    await touch(client, 'touchEnd');
+    assert.ok(await page.locator('.ds-msg.is-drop').count(), 'upward auto-scroll selects an earlier target');
+    const upperTarget = await releaseTarget(client, page);
+    assert.ok(upperTarget && after.indexOf(upperTarget) < after.indexOf('touch-0'), 'release indicates an earlier target');
     const afterUp = await order(page);
     assert.equal(afterUp.indexOf('touch-0'), after.indexOf(upperTarget), 'upward long drag inserts at the indicated position');
 
@@ -185,8 +204,8 @@ try {
     const origin = await begin(client, page, 'touch-0');
     await move(client, page, origin, { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height - 4 });
     await page.waitForSelector('.ds-msg.is-drop', { timeout: 6000 });
-    const target = await page.locator('.ds-msg.is-drop').getAttribute('data-message-id');
-    await touch(client, 'touchEnd');
+    const target = await releaseTarget(client, page);
+    assert.ok(target, 'landscape release has an indicated target');
     assert.equal((await order(page)).indexOf('touch-0'), Number(target.split('-')[1]), 'landscape drag reorders');
     await context.close();
     console.log('PASS short landscape touch drag');
@@ -200,6 +219,61 @@ try {
     assert.deepEqual(await order(page), ['touch-1', 'touch-2', 'touch-0'], 'wide touchscreen keeps touch drag');
     await context.close();
     console.log('PASS wide touchscreen drag');
+  }
+  {
+    const { context, page, client } = await setup({ width: 390, height: 844 }, 3);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await card(page, 'touch-1').evaluate((el) => { el.style.minHeight = '190px'; });
+    const before = await card(page, 'touch-1').boundingBox();
+    const origin = await begin(client, page, 'touch-0');
+    const destination = await point(card(page, 'touch-1'));
+    await move(client, page, origin, destination);
+    const after = await card(page, 'touch-1').boundingBox();
+    assert.ok(after.y < before.y - 10, 'different-height sibling moves aside under reduced motion');
+    assert.equal(await card(page, 'touch-1').evaluate((el) => getComputedStyle(el).transitionDuration), '0s', 'reduced-motion reflow is immediate');
+    assert.deepEqual(await order(page), ['touch-0', 'touch-1', 'touch-2']);
+    await touch(client, 'touchCancel');
+    assert.equal(await card(page, 'touch-1').evaluate((el) => getComputedStyle(el).transform), 'none', 'cancel clears preview transforms');
+    assert.deepEqual(await order(page), ['touch-0', 'touch-1', 'touch-2']);
+    const again = await begin(client, page, 'touch-0');
+    await move(client, page, again, await point(card(page, 'touch-1')));
+    await touch(client, 'touchEnd');
+    assert.deepEqual(await order(page), ['touch-1', 'touch-0', 'touch-2'], 'different-height cards commit correctly on immediate re-drag');
+    await context.close();
+    console.log('PASS reduced motion, different heights and preview cancellation');
+  }
+  {
+    const { context, page, client } = await setup({ width: 1440, height: 900 }, 3, false);
+    let finishResponse;
+    const responseGate = new Promise((resolve) => { finishResponse = resolve; });
+    await page.route('**/api/proxy', async (route) => {
+      await responseGate;
+      await route.fulfill({ status: 200, json: { choices: [{ message: { role: 'assistant', content: '并发响应' }, finish_reason: 'stop' }] } });
+    });
+    const origin = await begin(client, page, 'touch-0');
+    await move(client, page, origin, await point(card(page, 'touch-2')));
+    assert.equal(await page.locator('[data-touch-source]').count(), 1, 'preview is active before request');
+    const requestPromise = page.waitForRequest('**/api/proxy');
+    await page.locator('.ds-topbar .ds-send').evaluate((button) => button.click());
+    const request = await requestPromise;
+    const requestBody = JSON.parse(request.postDataJSON().body);
+    assert.deepEqual(requestBody.messages.map((item) => item.content), ['提示词 0', '提示词 1', '提示词 2'], 'sending during preview uses committed order');
+    await page.waitForFunction(() => document.querySelector('.ds-topbar .ds-send')?.textContent.includes('停止'));
+    finishResponse();
+    await page.waitForFunction(() => document.querySelectorAll('.ds-msg').length === 4);
+    assert.equal(await page.locator('[data-touch-source]').count(), 0, 'concurrent response cancels stale preview');
+    await touch(client, 'touchEnd');
+    const actual = await order(page);
+    assert.deepEqual(actual.slice(0, 3), ['touch-0', 'touch-1', 'touch-2'], 'concurrent append keeps committed order');
+    assert.ok(actual[3].startsWith('auto-'), 'concurrent assistant response is preserved');
+    const resizeOrigin = await begin(client, page, 'touch-0');
+    await move(client, page, resizeOrigin, await point(card(page, 'touch-2')));
+    await page.setViewportSize({ width: 1350, height: 900 });
+    await page.waitForFunction(() => !document.querySelector('[data-touch-source]'));
+    await touch(client, 'touchEnd');
+    assert.deepEqual(await order(page), actual, 'viewport change cancels preview without losing the response');
+    await context.close();
+    console.log('PASS response append during touch preview');
   }
   assert.deepEqual(errors, [], 'no uncaught browser errors');
 } finally {

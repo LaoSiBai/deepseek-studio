@@ -8,7 +8,7 @@ import { toast } from './ui';
 
 type Tab = 'presets' | 'history';
 
-export function Sidebar({ collapsed, running, isRequestActive, onNavigate }: { collapsed: boolean; running: boolean; isRequestActive: () => boolean; onNavigate?: () => void }) {
+export function Sidebar({ collapsed, running, isRequestActive, onNavigate, inactive }: { collapsed: boolean; running: boolean; isRequestActive: () => boolean; onNavigate?: () => void; inactive?: boolean }) {
   const { state, dispatch } = useStudio();
   const [tab, setTab] = useState<Tab>('presets');
   const [query, setQuery] = useState('');
@@ -103,7 +103,7 @@ export function Sidebar({ collapsed, running, isRequestActive, onNavigate }: { c
   };
 
   return (
-    <aside className={`ds-sidebar ${collapsed ? 'is-collapsed' : ''}`}>
+    <aside className={`ds-sidebar ${collapsed ? 'is-collapsed' : ''}`} inert={inactive || undefined} aria-hidden={inactive || undefined}>
       <div className="ds-sidebar__tabs">
         <button
           type="button"

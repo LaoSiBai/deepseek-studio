@@ -1,0 +1,21 @@
+{
+  "noImage": {
+    "imageBytes": 0,
+    "elapsedMs": 1083,
+    "longTaskCount": 0,
+    "longestTaskMs": 0,
+    "longTaskTotalMs": 0,
+    "longTasks": [],
+    "tokenLabel": "1 条消息\n30 字符\n文本约 17 tokens\n按住左侧手柄排序"
+  },
+  "withImage": {
+    "imageBytes": 4955630,
+    "elapsedMs": 234,
+    "longTaskCount": 0,
+    "longestTaskMs": 0,
+    "longTaskTotalMs": 0,
+    "longTasks": [],
+    "tokenLabel": "1 条消息\n30 字符\n文本约 17 tokens\n1 张图片（用量另计）\n按住左侧手柄排序",
+    "previewAndRequestMatch": true
+  }
+}

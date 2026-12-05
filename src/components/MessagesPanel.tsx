@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useStudio } from '../state/studio';
 import type { Message, Role } from '../types';
 import { estimateTokens, parseJson } from '../lib/utils';
@@ -11,6 +11,10 @@ const ROLES: Role[] = ['system', 'developer', 'user', 'assistant', 'tool'];
 
 const ROLE_OPTIONS = ROLES.map((role) => ({ value: role, label: role }));
 
+interface DragSlot { id: string; card: HTMLElement; top: number; bottom: number }
+interface DragLayout { pane: HTMLElement; sourceIndex: number; footprint: number; slots: DragSlot[] }
+interface NativeDrag { id: string; messages: Message[]; layout: DragLayout; targetId: string | null }
+
 interface TouchDrag {
   pointerId: number;
   id: string;
@@ -22,6 +26,47 @@ interface TouchDrag {
   targetId: string | null;
   frame: number | null;
   card: HTMLElement | null;
+  pane: HTMLElement | null;
+  messages: Message[];
+  startScroll: number;
+  sourceIndex: number;
+  footprint: number;
+  slots: DragSlot[];
+}
+
+/** Capture untransformed positions once so moving cards cannot change hit testing. */
+function measureDragLayout(list: HTMLElement, id: string): DragLayout | null {
+  const pane = list.closest<HTMLElement>('.ds-work__pane');
+  if (!pane) return null;
+  const bounds = pane.getBoundingClientRect();
+  const slots = Array.from(list.querySelectorAll<HTMLElement>('.ds-msg[data-message-id]')).map((card) => {
+    const rect = card.getBoundingClientRect();
+    return { id: card.dataset.messageId!, card, top: rect.top - bounds.top + pane.scrollTop, bottom: rect.bottom - bounds.top + pane.scrollTop };
+  });
+  const sourceIndex = slots.findIndex((slot) => slot.id === id);
+  if (sourceIndex < 0) return null;
+  const source = slots[sourceIndex].card;
+  return { pane, sourceIndex, slots, footprint: source.getBoundingClientRect().height + (parseFloat(getComputedStyle(source).marginBottom) || 0) };
+}
+
+function nearestSlot(slots: DragSlot[], contentY: number) {
+  let target: string | null = null;
+  let nearest = Infinity;
+  for (const slot of slots) {
+    const distance = contentY < slot.top ? slot.top - contentY : contentY > slot.bottom ? contentY - slot.bottom : 0;
+    if (distance < nearest) { nearest = distance; target = slot.id; }
+  }
+  return target;
+}
+
+function projectDragSlots(slots: DragSlot[], sourceIndex: number, footprint: number, target: string | null) {
+  const targetIndex = slots.findIndex((slot) => slot.id === target);
+  slots.forEach((slot, index) => {
+    if (index === sourceIndex) return;
+    const shift = targetIndex > sourceIndex && index > sourceIndex && index <= targetIndex ? -footprint :
+      targetIndex >= 0 && targetIndex < sourceIndex && index >= targetIndex && index < sourceIndex ? footprint : 0;
+    slot.card.style.transform = shift ? `translate3d(0, ${shift}px, 0)` : '';
+  });
 }
 
 function messageChars(message: Message): number {
@@ -47,47 +92,74 @@ function messageTextTokens(message: Message): number {
   return estimate;
 }
 
-export function MessagesPanel() {
+export function MessagesPanel({ active = true }: { active?: boolean }) {
   const { state, dispatch } = useStudio();
   const messages = state.workspace.messages;
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const touchDrag = useRef<TouchDrag | null>(null);
+  const nativeDrag = useRef<NativeDrag | null>(null);
 
-  useEffect(() => () => {
-    if (touchDrag.current?.frame != null) cancelAnimationFrame(touchDrag.current.frame);
-    touchDrag.current?.card?.setAttribute('draggable', 'true');
+  const clearTouchDrag = useCallback((updateState = true) => {
+    const drag = touchDrag.current;
+    if (!drag) return;
     touchDrag.current = null;
+    if (drag.frame !== null) cancelAnimationFrame(drag.frame);
+    drag.card?.setAttribute('draggable', 'true');
+    if (drag.card) delete drag.card.dataset.touchSource;
+    if (listRef.current) delete listRef.current.dataset.touchDragging;
+    for (const slot of drag.slots) slot.card.style.removeProperty('transform');
+    if (updateState) { setDragId(null); setOverId(null); }
   }, []);
+
+  const clearNativeDrag = useCallback((updateState = true) => {
+    const drag = nativeDrag.current;
+    if (!drag) return;
+    nativeDrag.current = null;
+    if (listRef.current) delete listRef.current.dataset.nativeDragging;
+    for (const slot of drag.layout.slots) slot.card.style.removeProperty('transform');
+    if (updateState) { setDragId(null); setOverId(null); }
+  }, []);
+
+  useEffect(() => () => { clearTouchDrag(false); clearNativeDrag(false); }, [clearTouchDrag, clearNativeDrag]);
+  // A concurrent edit/response must never be overwritten by a stale preview.
+  useLayoutEffect(() => {
+    if (touchDrag.current && (!active || touchDrag.current.messages !== messages)) clearTouchDrag();
+    if (nativeDrag.current && (!active || nativeDrag.current.messages !== messages)) clearNativeDrag();
+  }, [active, messages, clearTouchDrag, clearNativeDrag]);
+  useEffect(() => {
+    const cancel = () => { clearTouchDrag(); clearNativeDrag(); };
+    window.addEventListener('resize', cancel);
+    window.addEventListener('orientationchange', cancel);
+    return () => { window.removeEventListener('resize', cancel); window.removeEventListener('orientationchange', cancel); };
+  }, [clearTouchDrag, clearNativeDrag]);
 
   // Native HTML drag-and-drop does not work reliably with touch. Capture only
   // the dedicated handle, leaving ordinary scrolling and text editing intact.
   const updateTouchTarget = useCallback(() => {
     const drag = touchDrag.current;
     const list = listRef.current;
-    const pane = list?.closest<HTMLElement>('.ds-work__pane');
+    const pane = drag?.pane;
     if (!drag?.active || !list || !pane) return;
     const bounds = pane.getBoundingClientRect();
     const inside = drag.x >= bounds.left - 24 && drag.x <= bounds.right + 24 &&
       drag.y >= bounds.top - 24 && drag.y <= bounds.bottom + 24;
     const y = Math.max(bounds.top + 1, Math.min(bounds.bottom - 1, drag.y));
-    let target: string | null = null;
-    if (inside) {
-      let nearest = Infinity;
-      for (const card of list.querySelectorAll<HTMLElement>('.ds-msg[data-message-id]')) {
-        const rect = card.getBoundingClientRect();
-        const distance = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0;
-        if (distance < nearest) {
-          nearest = distance;
-          target = card.dataset.messageId ?? null;
-        }
-      }
+    const contentY = y - bounds.top + pane.scrollTop;
+    if (drag.card) {
+      const dx = drag.x - drag.startX;
+      const dy = drag.y - drag.startY + pane.scrollTop - drag.startScroll;
+      drag.card.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
     }
+    const target = inside ? nearestSlot(drag.slots, contentY) : null;
     const next = target === drag.id ? null : target;
     if (drag.targetId !== next) {
       drag.targetId = next;
       setOverId(next);
+      projectDragSlots(drag.slots, drag.sourceIndex, drag.footprint, next);
     }
 
     const edge = Math.min(64, bounds.height / 4);
@@ -110,7 +182,7 @@ export function MessagesPanel() {
   }, []);
 
   const touchStart = useCallback((id: string, event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (event.pointerType === 'mouse' || !event.isPrimary || event.button !== 0 || touchDrag.current) return;
+    if (event.pointerType === 'mouse' || !event.isPrimary || event.button !== 0 || touchDrag.current || nativeDrag.current) return;
     // Touch and pen pointers have implicit capture on their original target.
     const card = event.currentTarget.closest<HTMLElement>('.ds-msg');
     // Prevent a mobile browser's native HTML drag from taking over a long press.
@@ -118,6 +190,7 @@ export function MessagesPanel() {
     touchDrag.current = {
       pointerId: event.pointerId, id, startX: event.clientX, startY: event.clientY,
       x: event.clientX, y: event.clientY, active: false, targetId: null, frame: null, card,
+      pane: null, messages: messagesRef.current, startScroll: 0, sourceIndex: -1, footprint: 0, slots: [],
     };
   }, []);
   const touchMove = useCallback((event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -126,12 +199,22 @@ export function MessagesPanel() {
     drag.x = event.clientX;
     drag.y = event.clientY;
     if (!drag.active && Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= 6) {
+      const list = listRef.current;
+      const layout = list && measureDragLayout(list, drag.id);
+      if (!list || !layout || !drag.card) { clearTouchDrag(); return; }
+      drag.pane = layout.pane;
+      drag.startScroll = layout.pane.scrollTop;
+      drag.slots = layout.slots;
+      drag.sourceIndex = layout.sourceIndex;
+      drag.footprint = layout.footprint;
       drag.active = true;
+      drag.card.dataset.touchSource = 'true';
+      list.dataset.touchDragging = 'true';
       event.currentTarget.dataset.dragMoved = 'true';
       setDragId(drag.id);
     }
     if (drag.active) updateTouchTarget();
-  }, [updateTouchTarget]);
+  }, [clearTouchDrag, updateTouchTarget]);
   const touchEnd = useCallback((event: ReactPointerEvent<HTMLButtonElement>, cancel = false) => {
     const drag = touchDrag.current;
     if (!drag || drag.pointerId !== event.pointerId) return false;
@@ -140,31 +223,52 @@ export function MessagesPanel() {
       drag.y = event.clientY;
       updateTouchTarget();
     }
-    if (drag.frame !== null) cancelAnimationFrame(drag.frame);
-    touchDrag.current = null;
-    drag.card?.setAttribute('draggable', 'true');
+    clearTouchDrag();
     if (!cancel && drag.active && drag.targetId) {
-      dispatch({ type: 'message/reorder', fromId: drag.id, toId: drag.targetId });
+      dispatch({ type: 'message/reorder', fromId: drag.id, toId: drag.targetId, expectedMessages: drag.messages });
     }
-    setDragId(null);
-    setOverId(null);
     return !cancel && !drag.active;
-  }, [dispatch, updateTouchTarget]);
+  }, [clearTouchDrag, dispatch, updateTouchTarget]);
 
   const startDrag = useCallback((id: string) => {
-    if (touchDrag.current) return false;
+    const list = listRef.current;
+    if (touchDrag.current || nativeDrag.current || !list) return false;
+    const layout = measureDragLayout(list, id);
+    if (!layout) return false;
+    nativeDrag.current = { id, messages: messagesRef.current, layout, targetId: null };
+    list.dataset.nativeDragging = 'true';
     setDragId(id);
     return true;
   }, []);
-  const endDrag = useCallback(() => { if (!touchDrag.current) { setDragId(null); setOverId(null); } }, []);
-  const dragOver = useCallback((id: string) => {
-    if (dragId && dragId !== id) setOverId(id);
-  }, [dragId]);
-  const drop = useCallback((id: string) => {
-    if (dragId && dragId !== id) dispatch({ type: 'message/reorder', fromId: dragId, toId: id });
-    setDragId(null);
-    setOverId(null);
-  }, [dispatch, dragId]);
+  const endDrag = useCallback(() => clearNativeDrag(), [clearNativeDrag]);
+  const updateNativeTarget = useCallback((x: number, y: number) => {
+    const drag = nativeDrag.current;
+    if (!drag) return;
+    const { pane, slots, sourceIndex, footprint } = drag.layout;
+    const bounds = pane.getBoundingClientRect();
+    const inside = x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
+    const target = inside ? nearestSlot(slots, y - bounds.top + pane.scrollTop) : null;
+    const next = target === drag.id ? null : target;
+    if (next !== drag.targetId) {
+      drag.targetId = next;
+      setOverId(next);
+      projectDragSlots(slots, sourceIndex, footprint, next);
+    }
+  }, []);
+  const dragOver = useCallback((event: ReactDragEvent<HTMLDivElement>) => {
+    if (!nativeDrag.current) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    updateNativeTarget(event.clientX, event.clientY);
+  }, [updateNativeTarget]);
+  const drop = useCallback((event: ReactDragEvent<HTMLDivElement>) => {
+    const drag = nativeDrag.current;
+    if (!drag) return;
+    event.preventDefault();
+    updateNativeTarget(event.clientX, event.clientY);
+    clearNativeDrag();
+    if (drag.targetId) dispatch({ type: 'message/reorder', fromId: drag.id, toId: drag.targetId, expectedMessages: drag.messages });
+  }, [clearNativeDrag, dispatch, updateNativeTarget]);
 
   const totalChars = messages.reduce((sum, message) => sum + messageChars(message), 0);
   const imageCount = messages.reduce((sum, message) => sum + (message.images?.length ?? 0), 0);
@@ -190,7 +294,7 @@ export function MessagesPanel() {
         <span className="ds-muted">估算，仅供参考</span>
       </div>
 
-      <div className="ds-messages__list" ref={listRef}>
+      <div className="ds-messages__list" ref={listRef} onDragOver={dragOver} onDrop={drop}>
         {messages.map((message, index) => (
           <MessageCard
             key={message.id}
@@ -202,14 +306,13 @@ export function MessagesPanel() {
             dropTarget={overId === message.id && dragId !== message.id}
             onDragStart={startDrag}
             onDragEnd={endDrag}
-            onDragOver={dragOver}
-            onDrop={drop}
             onTouchStart={touchStart}
             onTouchMove={touchMove}
             onTouchEnd={touchEnd}
             dropPosition={overId === message.id && dragId ? (messages.findIndex((item) => item.id === dragId) < index ? 'after' : 'before') : undefined}
           />
         ))}
+        {dragId && nativeDrag.current && <div className="ds-native-drag-overlay" aria-hidden="true" />}
       </div>
 
       <details className="ds-msg-add">
@@ -235,15 +338,13 @@ interface CardProps {
   dropTarget: boolean;
   onDragStart: (id: string) => boolean;
   onDragEnd: () => void;
-  onDragOver: (id: string) => void;
-  onDrop: (id: string) => void;
   onTouchStart: (id: string, event: ReactPointerEvent<HTMLButtonElement>) => void;
   onTouchMove: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   onTouchEnd: (event: ReactPointerEvent<HTMLButtonElement>, cancel?: boolean) => boolean;
   dropPosition?: 'before' | 'after';
 }
 
-const MessageCard = memo(function MessageCard({ message, index, total, dispatch, dragging, dropTarget, onDragStart, onDragEnd, onDragOver, onDrop, onTouchStart, onTouchMove, onTouchEnd, dropPosition }: CardProps) {
+const MessageCard = memo(function MessageCard({ message, index, total, dispatch, dragging, dropTarget, onDragStart, onDragEnd, onTouchStart, onTouchMove, onTouchEnd, dropPosition }: CardProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDetailsElement>(null);
   const update = (patch: Partial<Message>) => {
@@ -325,14 +426,6 @@ const MessageCard = memo(function MessageCard({ message, index, total, dispatch,
         event.dataTransfer.setData('text/plain', message.id);
       }}
       onDragEnd={onDragEnd}
-      onDragOver={(event) => {
-        event.preventDefault();
-        onDragOver(message.id);
-      }}
-      onDrop={(event) => {
-        event.preventDefault();
-        onDrop(message.id);
-      }}
     >
       <div className="ds-msg__rail" aria-hidden="true" />
       <div className="ds-msg__inner">

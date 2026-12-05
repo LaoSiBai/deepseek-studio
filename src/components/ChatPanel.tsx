@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent } from 'react';
 import { useStudio } from '../state/studio';
+import { finishMotionEntry } from '../lib/useMotion';
 import type { ImageAttachment, Message, RunState } from '../types';
 import { useSinglePaneLayout } from '../lib/useMediaQuery';
 import { readImageFile } from '../lib/images';
@@ -130,7 +131,7 @@ export function ChatPanel({ run, running, onSend, onSendExisting, onStop, onConf
           ))}
 
           {running && (
-            <div className="ds-chat-msg is-assistant">
+            <div className="ds-chat-msg is-assistant" onAnimationEnd={finishMotionEntry}>
               <div className="ds-chat-bubble">
                 {run?.reasoning && (
                   <details className="ds-chat-reason" open>
@@ -252,7 +253,7 @@ export function ChatPanel({ run, running, onSend, onSendExisting, onStop, onConf
 const ChatMessage = memo(function ChatMessage({ message }: { message: Message }) {
   const isUser = message.role === 'user';
   return (
-    <div className={`ds-chat-msg ${isUser ? 'is-user' : 'is-assistant'} role-${message.role}`}>
+    <div className={`ds-chat-msg ${isUser ? 'is-user' : 'is-assistant'} role-${message.role}`} onAnimationEnd={finishMotionEntry}>
       <div className="ds-chat-bubble">
         {message.images && message.images.length > 0 && (
           <div className="ds-chat-images">

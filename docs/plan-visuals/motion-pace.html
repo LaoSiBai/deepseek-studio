@@ -1,0 +1,96 @@
+<div id="studio-motion-pace">
+  <div class="pace-controls">
+    <label class="form-label" for="studio-pace-choice">动效节奏</label>
+    <select class="form-select" id="studio-pace-choice">
+      <option value="quick">轻快 · 160 ms</option>
+      <option value="balanced" selected>平衡 · 280 ms</option>
+      <option value="expressive">舒展 · 460 ms</option>
+    </select>
+  </div>
+  <div class="viz-dotted-background pace-preview">
+    <div class="studio-demo" aria-label="DeepSeek Studio 设置面板示意">
+      <div class="studio-top"><span>预设 / 历史</span><strong>Studio</strong><span>Chat</span><span>生图</span></div>
+      <div class="studio-connection">
+        <div><strong>自定义 / 中转</strong><span>deepseek-chat</span></div>
+        <span class="studio-status">Key：已配置</span>
+        <button type="button" class="studio-setting">设置</button>
+      </div>
+      <div class="studio-tabs"><strong>上下文</strong><span>参数</span><span>请求体</span></div>
+      <div class="studio-message"><span>user</span><p>请帮我分析这次 API 请求。</p></div>
+      <div class="studio-veil" aria-hidden="true"></div>
+      <section class="studio-sheet" aria-label="连接设置" aria-hidden="true" inert>
+        <div class="studio-sheet-head"><strong>连接设置</strong><button type="button" class="studio-close">完成</button></div>
+        <div class="studio-fields"><span>Provider</span><div>自定义 / 中转</div><span>Model</span><div>deepseek-chat</div><span>API Key</span><div>已配置</div></div>
+      </section>
+    </div>
+  </div>
+</div>
+<style>
+  #studio-motion-pace { display: grid; gap: 12px; }
+  #studio-motion-pace .pace-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  #studio-motion-pace .pace-controls label { margin: 0; }
+  #studio-motion-pace .pace-controls select { max-width: 210px; }
+  #studio-motion-pace .pace-preview { padding: 12px; display: flex; justify-content: center; }
+  #studio-motion-pace .studio-demo { --pace: 280ms; position: relative; overflow: hidden; width: min(100%, 390px); height: 280px; color: #e5e7eb; background: #0d0e13; border: 1px solid #282a34; border-radius: 10px; font: 12px/1.45 system-ui, sans-serif; }
+  #studio-motion-pace .studio-demo * { box-sizing: border-box; }
+  #studio-motion-pace .studio-top { display: flex; align-items: center; gap: 13px; height: 44px; padding: 0 12px; border-bottom: 1px solid #242631; color: #a7a8b3; }
+  #studio-motion-pace .studio-top strong { color: #f1f3f8; }
+  #studio-motion-pace .studio-connection { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 10px; border-bottom: 1px solid #242631; }
+  #studio-motion-pace .studio-connection > div { display: grid; flex: 1; min-width: 0; }
+  #studio-motion-pace .studio-connection > div span, #studio-motion-pace .studio-status { color: #9498ab; }
+  #studio-motion-pace .studio-setting, #studio-motion-pace .studio-close { min-height: 40px; padding: 0 12px; color: #e5e7eb; border: 1px solid #343744; border-radius: 7px; background: #181920; font: inherit; }
+  #studio-motion-pace .studio-tabs { display: flex; gap: 18px; padding: 12px; border-bottom: 1px solid #242631; color: #989bab; }
+  #studio-motion-pace .studio-tabs strong { color: #e5e7eb; }
+  #studio-motion-pace .studio-message { margin: 14px 12px; padding: 12px; background: #12141b; border: 1px solid #282b36; border-radius: 8px; }
+  #studio-motion-pace .studio-message span { color: #74b8ff; }
+  #studio-motion-pace .studio-message p { margin: 10px 0 0; color: #e5e7eb; }
+  #studio-motion-pace .studio-veil { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.58); opacity: 0; pointer-events: none; transition: opacity var(--pace) ease; }
+  #studio-motion-pace .studio-sheet { position: absolute; inset: 0 0 0 auto; width: min(82%, 290px); background: #17181f; border-left: 1px solid #343744; transform: translateX(100%); transition: transform var(--pace) cubic-bezier(.32, .72, 0, 1); }
+  #studio-motion-pace .studio-demo.is-open .studio-veil { opacity: 1; pointer-events: auto; }
+  #studio-motion-pace .studio-demo.is-open .studio-sheet { transform: translateX(0); }
+  #studio-motion-pace .studio-sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-bottom: 1px solid #343744; }
+  #studio-motion-pace .studio-fields { display: grid; gap: 5px; padding: 10px 12px; color: #9ea2b2; }
+  #studio-motion-pace .studio-fields div { padding: 6px 8px; color: #e5e7eb; background: #101117; border: 1px solid #343744; border-radius: 5px; }
+  @media (prefers-reduced-motion: reduce) { #studio-motion-pace .studio-veil, #studio-motion-pace .studio-sheet { transition: none; } }
+</style>
+<script>
+  (() => {
+    const root = document.getElementById('studio-motion-pace');
+    const demo = root.querySelector('.studio-demo');
+    const select = root.querySelector('#studio-pace-choice');
+    const sheet = root.querySelector('.studio-sheet');
+    const openButton = root.querySelector('.studio-setting');
+    const closeButton = root.querySelector('.studio-close');
+    const times = { quick: 160, balanced: 280, expressive: 460 };
+
+    function applyPace(pace) {
+      if (!Object.hasOwn(times, pace)) return;
+      select.value = pace;
+      demo.style.setProperty('--pace', `${times[pace]}ms`);
+    }
+    applyPace(window.openai?.widgetState?.modelContent?.pace);
+    window.addEventListener('openai:set_globals', (event) => {
+      applyPace(event.detail?.globals?.widgetState?.modelContent?.pace);
+    });
+
+    function setOpen(open) {
+      demo.classList.toggle('is-open', open);
+      sheet.inert = !open;
+      sheet.setAttribute('aria-hidden', String(!open));
+      if (open) closeButton.focus({ preventScroll: true });
+      else openButton.focus({ preventScroll: true });
+    }
+
+    select.addEventListener('change', () => {
+      applyPace(select.value);
+      if (window.openai?.setWidgetState) {
+        window.openai.setWidgetState({ modelContent: { pace: select.value } }).catch(() => {});
+      }
+    });
+    openButton.addEventListener('click', () => setOpen(true));
+    closeButton.addEventListener('click', () => setOpen(false));
+    root.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && demo.classList.contains('is-open')) setOpen(false);
+    });
+  })();
+</script>

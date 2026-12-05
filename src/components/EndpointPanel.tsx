@@ -120,14 +120,13 @@ function detectProvider(baseUrl: string, path: string): ProviderTemplate {
   return PROVIDERS[9];
 }
 
-export function EndpointPanel({ settingsOnly = false, onClose }: { settingsOnly?: boolean; onClose?: () => void } = {}) {
+export function EndpointPanel({ settingsOnly = false, open = false, present = true, onOpen, onClose }: { settingsOnly?: boolean; open?: boolean; present?: boolean; onOpen?: () => void; onClose?: () => void } = {}) {
   const { state, dispatch } = useStudio();
   const endpoint = state.workspace.endpoint;
   const env = useEnv();
-  const [advancedOpen, setAdvancedOpen] = useState(settingsOnly);
+  const advancedOpen = settingsOnly && open;
   const panelRef = useRef<HTMLDivElement>(null);
   const close = () => {
-    setAdvancedOpen(false);
     onClose?.();
   };
   useEffect(() => {
@@ -139,7 +138,6 @@ export function EndpointPanel({ settingsOnly = false, onClose }: { settingsOnly?
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        setAdvancedOpen(false);
         onClose?.();
       }
       if (event.key !== 'Tab' || !panel) return;
@@ -226,7 +224,13 @@ export function EndpointPanel({ settingsOnly = false, onClose }: { settingsOnly?
   const protocol = getProtocol(endpoint.protocol);
 
   return (
-    <div className={`ds-endpoint ${settingsOnly ? 'ds-endpoint--dialog' : ''}`}>
+    <div
+      className={`ds-endpoint ${settingsOnly ? 'ds-endpoint--dialog' : ''} ${advancedOpen ? 'is-open' : ''}`}
+      inert={settingsOnly && !advancedOpen ? true : undefined}
+      aria-hidden={settingsOnly && !advancedOpen ? true : undefined}
+      onClick={settingsOnly ? (event) => { if (event.target === event.currentTarget) close(); } : undefined}
+    >
+      {(!settingsOnly || present) && <>
       {!settingsOnly && (
         <div className="ds-connection-summary">
           <div className="ds-connection-summary__identity">
@@ -237,7 +241,7 @@ export function EndpointPanel({ settingsOnly = false, onClose }: { settingsOnly?
             <span>Key：{keyState === 'local' ? '已配置' : keyState === 'server' ? '服务端' : '未配置'}</span>
             <span>Stream：{endpoint.stream ? '开' : '关'}</span>
           </div>
-          <button type="button" className="ds-connection-summary__settings" onClick={() => setAdvancedOpen(true)}>
+          <button type="button" className="ds-connection-summary__settings" onClick={onOpen}>
             <Icon name="settings" size={15} /> 设置
           </button>
         </div>
@@ -284,14 +288,14 @@ export function EndpointPanel({ settingsOnly = false, onClose }: { settingsOnly?
           <input
             className="ds-input is-mono"
             value={endpoint.model}
-            list="dss-model-list"
+            list={settingsOnly ? 'dss-settings-model-list' : 'dss-model-list'}
             spellCheck={false}
             autoCapitalize="none"
             autoCorrect="off"
             placeholder="deepseek-chat"
             onChange={(event) => patch({ model: event.target.value })}
           />
-          <datalist id="dss-model-list">
+          <datalist id={settingsOnly ? 'dss-settings-model-list' : 'dss-model-list'}>
             {[...new Set(PROVIDERS.flatMap((item) => item.models))].map((model) => (
               <option key={model} value={model} />
             ))}
@@ -310,10 +314,10 @@ export function EndpointPanel({ settingsOnly = false, onClose }: { settingsOnly?
           stream
         </button>
 
-        <button
+        {!settingsOnly && <><button
           type="button"
           className={`ds-chip ${advancedOpen ? 'is-active' : ''}`}
-          onClick={() => setAdvancedOpen((value) => !value)}
+          onClick={onOpen}
         >
           <Icon name="settings" size={12} />
           连接设置
@@ -325,7 +329,7 @@ export function EndpointPanel({ settingsOnly = false, onClose }: { settingsOnly?
         <button
           type="button"
           className={`ds-keychip is-${keyState}`}
-          onClick={() => setAdvancedOpen(true)}
+          onClick={onOpen}
           title={
             keyState === 'local'
               ? '使用浏览器里保存的 key，点击修改'
@@ -336,10 +340,10 @@ export function EndpointPanel({ settingsOnly = false, onClose }: { settingsOnly?
         >
           <Icon name="key" size={11} />
           {keyState === 'local' ? '本地 key' : keyState === 'server' ? '.env key' : '配置 key'}
-        </button>
+        </button></>}
       </div>
 
-      {advancedOpen && (
+      {settingsOnly && (
         <div className="ds-endpoint__advanced">
           <div className="ds-advanced__block">
             <div className="ds-advanced__title">
@@ -528,6 +532,7 @@ export function EndpointPanel({ settingsOnly = false, onClose }: { settingsOnly?
         </div>
       )}
       </div>
+      </>}
     </div>
   );
 }

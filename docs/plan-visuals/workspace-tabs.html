@@ -1,0 +1,116 @@
+<div id="workspace-tab-study">
+  <div class="tab-preview-controls">
+    <label class="form-label" for="tab-preview-choice">切换效果</label>
+    <select class="form-select" id="tab-preview-choice">
+      <option value="fade" selected>指示线移动 + 内容淡入</option>
+      <option value="indicator">仅指示线移动</option>
+      <option value="slide">指示线移动 + 内容侧向进入</option>
+    </select>
+  </div>
+  <div class="viz-dotted-background tab-preview-area">
+    <div class="tab-demo" aria-label="DeepSeek Studio 工作区切换示意">
+      <div class="tab-demo-head"><strong>自定义 / 中转</strong><span>deepseek-chat</span></div>
+      <div class="tab-demo-bar" role="tablist" aria-label="工作区">
+        <button type="button" role="tab" id="demo-tab-context" aria-controls="demo-panel-context" aria-selected="true">上下文</button>
+        <button type="button" role="tab" id="demo-tab-params" aria-controls="demo-panel-params" aria-selected="false">参数</button>
+        <button type="button" role="tab" id="demo-tab-raw" aria-controls="demo-panel-raw" aria-selected="false">请求体</button>
+        <span class="tab-demo-indicator" aria-hidden="true"></span>
+      </div>
+      <div class="tab-demo-content">
+        <section id="demo-panel-context" role="tabpanel" aria-labelledby="demo-tab-context">
+          <div class="tab-demo-card"><span class="tab-demo-role">user</span><p>请分析本次 API 请求。</p></div>
+        </section>
+        <section id="demo-panel-params" role="tabpanel" aria-labelledby="demo-tab-params" hidden>
+          <div class="tab-demo-card"><span class="tab-demo-label">temperature</span><p>1.0</p><span class="tab-demo-label">max_tokens</span><p>默认</p></div>
+        </section>
+        <section id="demo-panel-raw" role="tabpanel" aria-labelledby="demo-tab-raw" hidden>
+          <div class="tab-demo-card"><span class="tab-demo-label">表单生成</span><pre>{
+  "model": "deepseek-chat",
+  "messages": [ … ]
+}</pre></div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+<style>
+  #workspace-tab-study { display: grid; gap: 12px; }
+  #workspace-tab-study .tab-preview-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  #workspace-tab-study .tab-preview-controls label { margin: 0; }
+  #workspace-tab-study .tab-preview-controls select { max-width: 300px; }
+  #workspace-tab-study .tab-preview-area { padding: 12px; display: flex; justify-content: center; }
+  #workspace-tab-study .tab-demo { width: min(100%, 390px); min-height: 248px; overflow: hidden; color: #e5e7eb; background: #0d0e13; border: 1px solid #282a34; border-radius: 10px; font: 12px/1.45 system-ui, sans-serif; }
+  #workspace-tab-study .tab-demo * { box-sizing: border-box; }
+  #workspace-tab-study .tab-demo-head { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border-bottom: 1px solid #242631; }
+  #workspace-tab-study .tab-demo-head span { color: #9498ab; }
+  #workspace-tab-study .tab-demo-bar { --active-tab: 0; position: relative; display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid #242631; }
+  #workspace-tab-study .tab-demo-bar button { min-height: 44px; border: 0; background: transparent; color: #989bab; font: inherit; }
+  #workspace-tab-study .tab-demo-bar button[aria-selected="true"] { color: #f1f3f8; }
+  #workspace-tab-study .tab-demo-indicator { position: absolute; width: 33.333%; height: 2px; bottom: -1px; left: 0; background: #6f89ff; transform: translateX(calc(var(--active-tab) * 100%)); transition: transform 180ms cubic-bezier(.32, .72, 0, 1); pointer-events: none; }
+  #workspace-tab-study .tab-demo-content { padding: 12px; }
+  #workspace-tab-study .tab-demo-card { min-height: 126px; padding: 12px; background: #12141b; border: 1px solid #282b36; border-radius: 8px; }
+  #workspace-tab-study .tab-demo-card p { margin: 7px 0; color: #e5e7eb; }
+  #workspace-tab-study .tab-demo-card pre { margin: 8px 0 0; color: #e5e7eb; font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
+  #workspace-tab-study .tab-demo-role { color: #74b8ff; }
+  #workspace-tab-study .tab-demo-label { color: #a4a8b8; }
+  #workspace-tab-study [hidden] { display: none; }
+  @media (prefers-reduced-motion: reduce) { #workspace-tab-study .tab-demo-indicator { transition: none; } }
+</style>
+<script>
+  (() => {
+    const root = document.getElementById('workspace-tab-study');
+    const choice = root.querySelector('#tab-preview-choice');
+    const bar = root.querySelector('.tab-demo-bar');
+    const tabs = Array.from(root.querySelectorAll('[role="tab"]'));
+    const panels = Array.from(root.querySelectorAll('[role="tabpanel"]'));
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let current = 0;
+
+    function remember() {
+      if (window.openai?.setWidgetState) {
+        window.openai.setWidgetState({ modelContent: { effect: choice.value }, privateContent: { tab: current } }).catch(() => {});
+      }
+    }
+
+    function showTab(index, animate) {
+      const direction = index >= current ? 1 : -1;
+      current = index;
+      bar.style.setProperty('--active-tab', String(index));
+      tabs.forEach((tab, i) => tab.setAttribute('aria-selected', String(i === index)));
+      panels.forEach((panel, i) => { panel.hidden = i !== index; });
+      const panel = panels[index];
+      panel.getAnimations().forEach((animation) => animation.cancel());
+      if (animate && !reduced.matches && choice.value !== 'indicator') {
+        const start = choice.value === 'slide'
+          ? { opacity: 0, transform: `translateX(${direction * 12}px)` }
+          : { opacity: 0 };
+        const end = choice.value === 'slide' ? { opacity: 1, transform: 'translateX(0)' } : { opacity: 1 };
+        panel.animate([start, end], { duration: 180, easing: 'cubic-bezier(.32,.72,0,1)' });
+      }
+    }
+
+    function restore(state) {
+      const effect = state?.modelContent?.effect;
+      if (['indicator', 'fade', 'slide'].includes(effect)) choice.value = effect;
+      const tab = state?.privateContent?.tab;
+      if (Number.isInteger(tab) && tab >= 0 && tab < tabs.length) showTab(tab, false);
+    }
+
+    restore(window.openai?.widgetState);
+    window.addEventListener('openai:set_globals', (event) => restore(event.detail?.globals?.widgetState));
+    tabs.forEach((tab, index) => tab.addEventListener('click', () => { showTab(index, true); remember(); }));
+    bar.addEventListener('keydown', (event) => {
+      let next = current;
+      if (event.key === 'ArrowRight') next = (current + 1) % tabs.length;
+      else if (event.key === 'ArrowLeft') next = (current + tabs.length - 1) % tabs.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = tabs.length - 1;
+      else return;
+      event.preventDefault();
+      showTab(next, true);
+      tabs[next].focus();
+      remember();
+    });
+    choice.addEventListener('change', remember);
+  })();
+</script>
