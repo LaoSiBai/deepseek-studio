@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent } from 'react';
+import { memo, useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent } from 'react';
 import { useStudio } from '../state/studio';
 import type { ImageAttachment, Message, RunState } from '../types';
 import { useSinglePaneLayout } from '../lib/useMediaQuery';
@@ -13,9 +13,10 @@ interface Props {
   onSend: (text: string, images: ImageAttachment[]) => Promise<void>;
   onSendExisting: () => Promise<void>;
   onStop: () => void;
+  onConfigureConnection: () => void;
 }
 
-export function ChatPanel({ run, running, onSend, onSendExisting, onStop }: Props) {
+export function ChatPanel({ run, running, onSend, onSendExisting, onStop, onConfigureConnection }: Props) {
   const { state, dispatch } = useStudio();
   const isSinglePane = useSinglePaneLayout();
   const [input, setInput] = useState('');
@@ -78,6 +79,7 @@ export function ChatPanel({ run, running, onSend, onSendExisting, onStop }: Prop
 
   const clear = () => {
     if (running) return;
+    if (!window.confirm('清空对话也会清空 Studio 的上下文。确定继续？')) return;
     dispatch({ type: 'messages/set', messages: [] });
     setInput('');
     setPendingImages([]);
@@ -91,6 +93,9 @@ export function ChatPanel({ run, running, onSend, onSendExisting, onStop }: Prop
           {state.workspace.endpoint.model || '未指定模型'} · {conversation.length} 条消息
         </span>
         <span className="ds-spacer" />
+        <button type="button" className="ds-textbtn" onClick={onConfigureConnection}>
+          <Icon name="settings" size={12} /> 连接设置
+        </button>
         <button
           type="button"
           className="ds-textbtn"
@@ -244,7 +249,7 @@ export function ChatPanel({ run, running, onSend, onSendExisting, onStop }: Prop
   );
 }
 
-function ChatMessage({ message }: { message: Message }) {
+const ChatMessage = memo(function ChatMessage({ message }: { message: Message }) {
   const isUser = message.role === 'user';
   return (
     <div className={`ds-chat-msg ${isUser ? 'is-user' : 'is-assistant'} role-${message.role}`}>
@@ -288,4 +293,4 @@ function ChatMessage({ message }: { message: Message }) {
       </div>
     </div>
   );
-}
+});

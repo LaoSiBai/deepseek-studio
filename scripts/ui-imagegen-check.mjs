@@ -1,7 +1,8 @@
 import { chromium } from 'playwright-core';
+import { browserPath, studioUrl, mockUrl, temporaryPath } from './browser-config.mjs';
 
 const browser = await chromium.launch({
-  executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  executablePath: browserPath,
   headless: true,
 });
 const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
@@ -10,7 +11,7 @@ page.on('pageerror', (error) => errors.push(error.message));
 const results = [];
 const check = (ok, label) => results.push(`${ok ? 'PASS' : 'FAIL'} ${label}`);
 
-await page.goto('http://127.0.0.1:5300/', { waitUntil: 'networkidle' });
+await page.goto(studioUrl, { waitUntil: 'networkidle' });
 await page.evaluate(() => localStorage.clear());
 await page.reload({ waitUntil: 'networkidle' });
 
@@ -27,7 +28,7 @@ check((await page.locator('.ds-imagegen__empty').count()) === 1, '空状态提�
 
 // 生成
 await page.locator('.ds-imagegen__prompt').fill('一只橘猫趴在窗台晒太阳');
-await page.getByPlaceholder('https://api.minimaxi.com').fill('http://127.0.0.1:5399');
+await page.getByPlaceholder('https://api.minimaxi.com').fill(mockUrl);
 await page.locator('.ds-imagegen__go').click();
 await page.locator('.ds-imagegen__card').first().waitFor({ timeout: 10000 }).catch(() => {});
 await page.waitForTimeout(500);
@@ -45,7 +46,7 @@ await page.waitForTimeout(300);
 check((await page.locator('.ds-imagegen__card').count()) === 1, '切换模式后保留结果');
 
 check(errors.length === 0, `无 JS 报错 (${errors.length})`);
-await page.screenshot({ path: 'C:\\Users\\30775\\AppData\\Local\\Temp\\imagegen.png' });
+await page.screenshot({ path: temporaryPath('dss-imagegen.png') });
 console.log(JSON.stringify({ results, errors, failures: results.filter((r) => r.startsWith('FAIL')) }, null, 2));
 await browser.close();
 if (results.some((result) => result.startsWith('FAIL'))) process.exitCode = 1;

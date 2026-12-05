@@ -15,6 +15,7 @@ interface Props {
   onToggleSidebar: () => void;
   onSend: () => void;
   onStop: () => void;
+  isRequestActive: () => boolean;
 }
 
 export function TopBar({
@@ -29,6 +30,7 @@ export function TopBar({
   onToggleSidebar,
   onSend,
   onStop,
+  isRequestActive,
 }: Props) {
   const { state, dispatch } = useStudio();
   const running = run?.phase === 'running';
@@ -44,6 +46,10 @@ export function TopBar({
   };
 
   const createWorkspace = () => {
+    if (running || isRequestActive()) {
+      toast('请求运行中，请先停止或等待完成后再新建工作区。', 'error');
+      return;
+    }
     if (state.dirty && !window.confirm('当前工作区有未保存的修改，确定新建？')) return;
     dispatch({ type: 'workspace/reset' });
     toast('已新建空白工作区');
@@ -61,6 +67,7 @@ export function TopBar({
           aria-expanded={drawerLayout ? drawerOpen : !sidebarCollapsed}
         >
           <Icon name={sidebarCollapsed ? 'chevronRight' : 'layers'} size={14} />
+          <span className="ds-brand__drawer-label">预设 / 历史</span>
         </button>
         <span className="ds-brand__mark" aria-hidden="true">
           <span />

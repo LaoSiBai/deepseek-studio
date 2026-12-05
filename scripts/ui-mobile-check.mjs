@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { browserPath } from './browser-config.mjs';
 
 // Start Vite and scripts/mock-server.mjs first, as for the other smoke scripts.
 const url = process.env.STUDIO_URL || 'http://127.0.0.1:5300/';
 const mockUrl = process.env.MOCK_URL || 'http://127.0.0.1:5399';
-const chrome = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const screenshotDir = process.env.SCREENSHOT_DIR || 'deliverables/mobile-phase1/screenshots';
+const chrome = browserPath;
+const screenshotDir = process.env.SCREENSHOT_DIR || 'deliverables/mobile-phase2/screenshots/matrix';
 const sizes = [[320,640],[360,800],[390,844],[430,932],[768,1024],[844,390],[1024,768],[1180,820],[1440,900]];
 const screenshots = new Map([['320x640','phone-small.png'],['390x844','phone-portrait.png'],['844x390','phone-landscape.png'],['768x1024','tablet-portrait.png'],['1024x768','tablet-landscape.png'],['1440x900','desktop.png']]);
 const browser = await chromium.launch({ executablePath: chrome, headless: true });
@@ -100,6 +101,7 @@ try {
         await page.screenshot({ path: path.join(screenshotDir, 'response-' + width + 'x' + height + '.png') });
         await tap(page.getByRole('button', { name: '返回编辑' }));
       }
+      await page.waitForTimeout(250);
       await page.screenshot({ path: path.join(screenshotDir, shot) });
     }
     if (width === 1440) {
@@ -158,6 +160,11 @@ try {
   await page.locator('.ds-msg__menu').nth(1).locator('summary').tap();
   await page.locator('.ds-msg__menu').nth(1).getByRole('button', { name: '上移', exact: true }).tap();
   assert.equal(await page.locator('.ds-msg .ds-role-select select').first().inputValue(), 'assistant', 'touch move');
+  await page.locator('.ds-msg__menu').first().locator('summary').tap();
+  await page.locator('.ds-msg__menu').first().getByRole('button', { name: '下移', exact: true }).tap();
+  assert.equal(await page.locator('.ds-msg .ds-role-select select').first().inputValue(), 'user', 'touch move down');
+  await page.locator('.ds-msg__menu').nth(1).locator('summary').tap();
+  await page.locator('.ds-msg__menu').nth(1).getByRole('button', { name: '上移', exact: true }).tap();
   await page.locator('.ds-msg__menu').first().locator('summary').tap();
   await page.locator('.ds-msg__menu').first().getByRole('button', { name: '复制这条消息' }).tap();
   assert.equal(await page.locator('.ds-msg').count(), 3, 'touch duplicate');

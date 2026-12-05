@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RunState, StreamFrame } from '../types';
 import { downloadText, formatMs, formatNumber } from '../lib/utils';
 import { summarizeError } from '../lib/errors';
@@ -28,7 +28,7 @@ interface Props {
 function statusMeta(run: RunState): { label: string; tone: string } {
   if (run.phase === 'running') return { label: '运行中', tone: 'running' };
   if (run.phase === 'aborted') return { label: '已取消', tone: 'warn' };
-  if (run.phase === 'error') return { label: run.httpStatus ? `HTTP ${run.httpStatus}` : '请求失败', tone: 'error' };
+  if (run.phase === 'error') return { label: run.httpStatus && run.httpStatus >= 400 ? `HTTP ${run.httpStatus}` : '请求失败', tone: 'error' };
   if (run.httpStatus) return { label: `HTTP ${run.httpStatus}`, tone: run.httpStatus < 400 ? 'ok' : 'error' };
   return { label: '完成', tone: 'ok' };
 }
@@ -60,6 +60,10 @@ const FrameRow = memo(function FrameRow({ frame, dt }: { frame: StreamFrame; dt:
   );
 });
 
+function scrollContainer(body: HTMLElement): HTMLElement {
+  return getComputedStyle(body).overflowY === 'visible' ? body.parentElement ?? body : body;
+}
+
 export function ResponsePanel({ run, onAppend, onRetry, onStop }: Props) {
   const [tab, setTab] = useState<Tab>('content');
   const isSinglePane = useSinglePaneLayout();
@@ -72,6 +76,8 @@ export function ResponsePanel({ run, onAppend, onRetry, onStop }: Props) {
   });
   const contentRef = useRef<HTMLDivElement>(null);
   const framesRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const scrollPositions = useRef<Partial<Record<Tab, number>>>({});
   const errorSummary = useMemo(() => summarizeError(run?.error ?? null), [run?.error]);
 
   const changeView = (next: ContentRender) => {
@@ -84,26 +90,44 @@ export function ResponsePanel({ run, onAppend, onRetry, onStop }: Props) {
   };
 
   useEffect(() => {
+    scrollPositions.current = {};
     setTab('content');
   }, [run?.id]);
+
+  const changeTab = (next: Tab) => {
+    const body = panelRef.current?.querySelector<HTMLElement>('.ds-response__body');
+    if (body) scrollPositions.current[tab] = scrollContainer(body).scrollTop;
+    setTab(next);
+  };
+
+  useLayoutEffect(() => {
+    const body = panelRef.current?.querySelector<HTMLElement>('.ds-response__body');
+    const saved = scrollPositions.current[tab];
+    if (body && saved !== undefined) scrollContainer(body).scrollTop = saved;
+  }, [tab]);
 
   useEffect(() => {
     if (tab !== 'content') return;
     const node = contentRef.current;
     if (!node) return;
-    const nearBottom = node.scrollHeight - node.scrollTop - node.clientHeight < 160;
-    if (nearBottom) node.scrollTop = node.scrollHeight;
+    const scroller = scrollContainer(node);
+    const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 160;
+    if (nearBottom) scroller.scrollTop = scroller.scrollHeight;
   }, [run?.content, run?.reasoning, tab]);
 
   useEffect(() => {
     if (tab !== 'frames') return;
     const node = framesRef.current;
-    if (node) node.scrollTop = node.scrollHeight;
+    if (node) {
+      const scroller = scrollContainer(node);
+      const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 160;
+      if (nearBottom) scroller.scrollTop = scroller.scrollHeight;
+    }
   }, [run?.frames.length, tab]);
 
   if (!run) {
     return (
-      <aside className="ds-response ds-response--empty">
+      <aside ref={panelRef} className="ds-response ds-response--empty">
         <div className="ds-response__head">
           <span className="ds-response__title">响应</span>
         </div>
@@ -133,7 +157,7 @@ export function ResponsePanel({ run, onAppend, onRetry, onStop }: Props) {
   });
 
   return (
-    <aside className="ds-response">
+    <aside ref={panelRef} className="ds-response">
       <div className="ds-response__head">
         <span className="ds-response__title">响应</span>
         <span className={`ds-status tone-${status.tone}`}>
@@ -204,7 +228,7 @@ export function ResponsePanel({ run, onAppend, onRetry, onStop }: Props) {
             key={item.id}
             type="button"
             className={`ds-tab ${tab === item.id ? 'is-active' : ''}`}
-            onClick={() => setTab(item.id)}
+            onClick={() => changeTab(item.id)}
           >
             {item.label}
             {item.id === 'frames' && run.frames.length > 0 && (

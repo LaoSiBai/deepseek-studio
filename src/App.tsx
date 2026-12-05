@@ -29,42 +29,50 @@ const WORK_TABS: { id: WorkTab; label: string }[] = [
 
 const MODE_KEY = 'dss.mode.v1';
 
-function applyRunEvent(run: RunState, event: RunEvent): RunState {
-  switch (event.type) {
-    case 'request':
-      return { ...run, requestUrl: event.url, requestHeaders: event.headers, requestBody: event.body };
-    case 'status':
-      return { ...run, httpStatus: event.status, responseHeaders: event.headers };
-    case 'first-byte':
-      return { ...run, ttftMs: event.at };
-    case 'delta':
-      return {
-        ...run,
-        content: run.content + (event.content ?? ''),
-        reasoning: run.reasoning + (event.reasoning ?? ''),
-        toolCalls: event.toolCalls ?? run.toolCalls,
-      };
-    case 'usage':
-      return { ...run, usage: event.usage };
-    case 'finish':
-      return { ...run, finishReason: event.finishReason };
-    case 'frame':
-      return {
-        ...run,
-        frames: [
-          ...run.frames,
-          { index: run.frames.length, t: event.at, kind: event.kind, text: event.text.slice(0, 2000) },
-        ],
-      };
-    case 'raw':
-      return { ...run, rawResponse: event.text };
-    default:
-      return run;
+function applyRunEvents(run: RunState, events: RunEvent[]): RunState {
+  const next = { ...run };
+  let frames = run.frames;
+  let copiedFrames = false;
+  for (const event of events) {
+    switch (event.type) {
+      case 'request':
+        next.requestUrl = event.url;
+        next.requestHeaders = event.headers;
+        next.requestBody = event.body;
+        break;
+      case 'status':
+        next.httpStatus = event.status;
+        next.responseHeaders = event.headers;
+        break;
+      case 'first-byte':
+        next.ttftMs = event.at;
+        break;
+      case 'delta':
+        next.content += event.content ?? '';
+        next.reasoning += event.reasoning ?? '';
+        next.toolCalls = event.toolCalls ?? next.toolCalls;
+        break;
+      case 'usage':
+        next.usage = event.usage;
+        break;
+      case 'finish':
+        next.finishReason = event.finishReason;
+        break;
+      case 'frame':
+        if (!copiedFrames) { frames = [...frames]; copiedFrames = true; }
+        frames.push({ index: frames.length, t: event.at, kind: event.kind, text: event.text.slice(0, 2000) });
+        break;
+      case 'raw':
+        next.rawResponse = event.text;
+        break;
+    }
   }
+  next.frames = frames;
+  return next;
 }
 
 function Studio() {
-  const { state, dispatch } = useStudio();
+  const { state, dispatch, storageWarning, restoreWarning, dismissRestoreWarning } = useStudio();
   const [tab, setTab] = useState<WorkTab>('messages');
   const [mode, setMode] = useState<Mode>(() => {
     try {
@@ -78,7 +86,7 @@ function Studio() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mobilePane, setMobilePane] = useState<'edit' | 'response'>('edit');
-  const [imageSettingsOpen, setImageSettingsOpen] = useState(false);
+  const [sharedSettingsOpen, setSharedSettingsOpen] = useState(false);
   const isSingle = useSinglePaneLayout();
   const isDrawer = useDrawerLayout();
   const abortRef = useRef<AbortController | null>(null);
@@ -93,7 +101,7 @@ function Studio() {
       if (viewport.scale === 1) document.documentElement.style.setProperty('--app-height', `${viewport.height}px`);
       else document.documentElement.style.removeProperty('--app-height');
       const active = document.activeElement;
-      if (active instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) {
+      if (viewport.scale === 1 && active instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) {
         requestAnimationFrame(() => active.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
       }
     };
@@ -102,6 +110,29 @@ function Studio() {
     return () => {
       viewport.removeEventListener('resize', resize);
       document.documentElement.style.removeProperty('--app-height');
+    };
+  }, []);
+
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => {
+      document.querySelectorAll<HTMLDetailsElement>('.ds-action-menu[open]').forEach((menu) => {
+        if (!menu.contains(event.target as Node)) menu.open = false;
+      });
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      const menu = document.querySelector<HTMLDetailsElement>('.ds-action-menu[open]');
+      if (!menu) return;
+      event.preventDefault();
+      event.stopPropagation();
+      menu.open = false;
+      menu.querySelector<HTMLElement>('summary')?.focus();
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
     };
   }, []);
 
@@ -114,7 +145,24 @@ function Studio() {
   }, [isDrawer]);
 
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
-  const closeImageSettings = useCallback(() => setImageSettingsOpen(false), []);
+  const closeSharedSettings = useCallback(() => setSharedSettingsOpen(false), []);
+  const isRequestActive = useCallback(() => Boolean(abortRef.current), []);
+
+  useEffect(() => {
+    if (state.commitSkippedId) {
+      toast('上下文在请求期间已改变，响应未自动追加；可在响应面板手动追加。', 'info');
+    }
+  }, [state.commitSkippedId]);
+
+  useEffect(() => {
+    if (!storageWarning && !(state.workspace.rawMode && state.workspace.rawBody.length >= 500_000)) return;
+    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeLeaving);
+    return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
+  }, [storageWarning, state.workspace.rawMode, state.workspace.rawBody]);
 
   const changeMode = useCallback((next: Mode) => {
     setMode(next);
@@ -134,12 +182,7 @@ function Studio() {
     const events = pendingEvents.current;
     pendingEvents.current = [];
     if (events.length === 0) return;
-    setRun((prev) =>
-      events.reduce<RunState | null>(
-        (state, event) => (state ? applyRunEvent(state, event) : state),
-        prev,
-      ),
-    );
+    setRun((prev) => (prev ? applyRunEvents(prev, events) : prev));
   }, []);
 
   const queueRunEvent = useCallback(
@@ -155,9 +198,21 @@ function Studio() {
     [flushRunEvents],
   );
 
-  const build = useMemo(() => buildRequestBody(state.workspace), [state.workspace]);
+  const [settledRawBody, setSettledRawBody] = useState(state.workspace.rawBody);
+  useEffect(() => {
+    if (!state.workspace.rawMode) return;
+    const timer = window.setTimeout(() => setSettledRawBody(state.workspace.rawBody), 180);
+    return () => window.clearTimeout(timer);
+  }, [state.workspace.rawBody, state.workspace.rawMode]);
+  const rawValidationPending = state.workspace.rawMode && settledRawBody !== state.workspace.rawBody;
+  const build = useMemo(
+    () => rawValidationPending
+      ? { body: state.workspace.rawBody, parsed: null, error: null, warnings: [] }
+      : buildRequestBody(state.workspace, { serialize: tab === 'raw' }),
+    [state.workspace, tab, rawValidationPending],
+  );
   const running = run?.phase === 'running';
-  const canSend = !running && !build.error;
+  const canSend = !running && !build.error && !rawValidationPending;
   const paramCount = useMemo(
     () => Object.values(state.workspace.params).filter((value) => value?.trim()).length,
     [state.workspace.params],
@@ -314,6 +369,7 @@ function Studio() {
       if (outcome.content || outcome.toolCalls.length > 0) {
         dispatch({
           type: 'run/commit',
+          expectedMessages: workspace.messages,
           message: {
             id: `auto-${id}`,
             role: 'assistant',
@@ -385,6 +441,7 @@ function Studio() {
   /** Chat 模式：先落一条 user 消息，再把整段上下文发出去（结果由 send 统一入上下文） */
   const sendChat = useCallback(
     async (text: string, images: ImageAttachment[] = []) => {
+      if (abortRef.current) return;
       const trimmed = text.trim();
       if (!trimmed && images.length === 0) return;
       const messages = state.workspace.messages;
@@ -401,7 +458,7 @@ function Studio() {
       };
       const nextMessages = [...base, userMessage];
       dispatch({ type: 'messages/set', messages: nextMessages });
-      await send({ ...state.workspace, messages: nextMessages });
+      await send({ ...state.workspace, messages: nextMessages, rawMode: false });
     },
     [state.workspace, dispatch, send],
   );
@@ -409,7 +466,7 @@ function Studio() {
   /** 直接发送上下文中已有的最后一条 user（Studio 写好提示词后切到 Chat 用） */
   const sendExisting = useCallback(async () => {
     if (abortRef.current) return;
-    await send({ ...state.workspace, messages: state.workspace.messages });
+    await send({ ...state.workspace, messages: state.workspace.messages, rawMode: false });
   }, [state.workspace, send]);
 
   const stop = useCallback(() => {
@@ -445,6 +502,10 @@ function Studio() {
   useEffect(
     () =>
       onRestoreRun((record) => {
+        if (abortRef.current) {
+          toast('请求运行中，请先停止或等待完成后再载入历史。', 'error');
+          return;
+        }
         const rawResponse = JSON.stringify(
           {
             note: '从历史记录恢复（非原始响应字节）',
@@ -515,7 +576,7 @@ function Studio() {
   }, [send, dispatch, state.activePresetId, mode]);
 
   const buildError = build.error;
-  const statusTone = buildError ? 'error' : build.warnings.length ? 'warn' : 'ok';
+  const statusTone = buildError ? 'error' : rawValidationPending || build.warnings.length ? 'warn' : 'ok';
 
   return (
     <div
@@ -526,23 +587,34 @@ function Studio() {
         onModeChange={changeMode}
         run={run}
         canSend={canSend}
-        blockReason={buildError}
+        blockReason={buildError ?? (rawValidationPending ? '请求体校验中' : null)}
         sidebarCollapsed={sidebarCollapsed}
         drawerLayout={isDrawer}
         drawerOpen={drawerOpen}
         onToggleSidebar={toggleSidebar}
         onSend={() => void send()}
         onStop={stop}
+        isRequestActive={isRequestActive}
       />
 
+      {restoreWarning && (
+        <div className="ds-storage-warning" role="alert">
+          <Icon name="alert" size={14} /><span>{restoreWarning}</span>
+          <button type="button" onClick={dismissRestoreWarning}>知道了</button>
+        </div>
+      )}
+      {storageWarning && (
+        <div className="ds-storage-warning" role="alert">
+          <Icon name="alert" size={14} /><span>{storageWarning}</span>
+        </div>
+      )}
       <ToastHost />
       <div className="ds-body">
-        <MemoSidebar collapsed={sidebarCollapsed} onNavigate={closeDrawer} />
+        <MemoSidebar collapsed={sidebarCollapsed} running={Boolean(running)} isRequestActive={isRequestActive} onNavigate={closeDrawer} />
         <div className="ds-mobile-backdrop" onClick={closeDrawer} />
 
         <div className="ds-mode-group" hidden={mode !== 'image'}>
-          <ImagePanel onConfigureKey={() => setImageSettingsOpen(true)} />
-          {mode === 'image' && imageSettingsOpen && <EndpointPanel settingsOnly onClose={closeImageSettings} />}
+          <ImagePanel onConfigureKey={() => setSharedSettingsOpen(true)} />
         </div>
         <div className="ds-mode-group" hidden={mode !== 'chat'}>
           <ChatPanel
@@ -551,6 +623,7 @@ function Studio() {
             onSend={sendChat}
             onSendExisting={sendExisting}
             onStop={stop}
+            onConfigureConnection={() => setSharedSettingsOpen(true)}
           />
         </div>
         <div className="ds-mode-group" hidden={mode !== 'studio'}>
@@ -574,14 +647,14 @@ function Studio() {
             ))}
             <span className="ds-spacer" />
             <span className={`ds-buildstate tone-${statusTone}`}>
-              {buildError ? '请求体有误' : build.warnings.length ? `${build.warnings.length} 条提醒` : '请求体就绪'}
+              {buildError ? '请求体有误' : rawValidationPending ? '校验中…' : build.warnings.length ? `${build.warnings.length} 条提醒` : '请求体就绪'}
             </span>
           </div>
 
           <div className="ds-work">
             <div className="ds-work__pane" hidden={tab !== 'messages'}><MemoMessagesPanel /></div>
             <div className="ds-work__pane" hidden={tab !== 'params'}><MemoParamsPanel /></div>
-            <div className="ds-work__pane" hidden={tab !== 'raw'}><RawPanel build={build} /></div>
+            <div className="ds-work__pane" hidden={tab !== 'raw'}><RawPanel build={build} active={tab === 'raw'} pending={rawValidationPending} /></div>
           </div>
 
           <footer className="ds-statusbar">
@@ -604,6 +677,7 @@ function Studio() {
               onStop={stop}
             />
         </div>
+        {mode !== 'studio' && sharedSettingsOpen && <EndpointPanel settingsOnly onClose={closeSharedSettings} />}
       </div>
 
       {mode === 'studio' && isSingle && (

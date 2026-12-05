@@ -1,8 +1,9 @@
 import { chromium } from 'playwright-core';
+import { browserPath } from './browser-config.mjs';
 import path from 'node:path';
 import os from 'node:os';
 
-const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const CHROME = browserPath;
 const URL = process.env.STUDIO_URL || 'http://127.0.0.1:5300/';
 const MOCK = process.env.MOCK_URL || 'http://127.0.0.1:5399';
 const outDir = process.env.OUT_DIR || path.join(os.tmpdir(), 'dss-shots');

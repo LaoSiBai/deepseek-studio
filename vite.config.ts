@@ -24,6 +24,15 @@ export default defineConfig(({ mode }) => {
         defaultBaseUrl: process.env.LLM_BASE_URL || env.LLM_BASE_URL,
         proxyUrl,
       }),
+      {
+        name: 'deployment-revision',
+        apply: 'build',
+        generateBundle() {
+          const candidate = process.env.GITHUB_SHA ?? '';
+          const revision = /^[a-f0-9]{40}$/i.test(candidate) ? candidate : 'local';
+          this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ revision }) });
+        },
+      },
     ],
     server: {
       host: '127.0.0.1',

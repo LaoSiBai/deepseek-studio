@@ -153,6 +153,7 @@ export async function runChatRequest(input: RunInput): Promise<RunOutcome> {
     // 抛原始 JSON，错误面板才能解析出 base_resp.status_code 等元信息
     if (businessError) throw new ApiError(response.status, text);
     const parsed = adapter.readResponse(json);
+    if (!parsed) throw new ApiError(response.status, '响应格式无法识别，请检查原始响应。');
     const durationMs = performance.now() - started;
     if (parsed?.content) onEvent({ type: 'delta', content: parsed.content });
     if (parsed?.reasoning) onEvent({ type: 'delta', reasoning: parsed.reasoning });
@@ -189,6 +190,10 @@ export async function runChatRequest(input: RunInput): Promise<RunOutcome> {
   let buffer = '';
   let firstByte = true;
   let currentEvent: string | undefined;
+  let dataLines: string[] = [];
+  let sawValidPayload = false;
+  let sawMalformedPayload = false;
+  let sawTerminal = false;
   const parser = adapter.createStreamParser();
 
   const emitDeltaIfAny = (content?: string, reasoning?: string) => {
@@ -217,6 +222,7 @@ export async function runChatRequest(input: RunInput): Promise<RunOutcome> {
     }
     if (chunk.finishReason) {
       acc.finishReason = chunk.finishReason;
+      sawTerminal = true;
       onEvent({ type: 'finish', finishReason: chunk.finishReason });
     }
 
@@ -242,6 +248,7 @@ export async function runChatRequest(input: RunInput): Promise<RunOutcome> {
   const handlePayload = (payload: string, eventName: string | undefined, at: number) => {
     if (!payload) return;
     if (payload.trim() === '[DONE]') {
+      sawTerminal = true;
       onEvent({ type: 'frame', kind: 'done', text: '[DONE]', at });
       return;
     }
@@ -249,20 +256,38 @@ export async function runChatRequest(input: RunInput): Promise<RunOutcome> {
     try {
       json = JSON.parse(payload);
     } catch {
+      sawMalformedPayload = true;
       onEvent({ type: 'frame', kind: 'raw', text: payload, at });
       return;
+    }
+    sawValidPayload = true;
+    const type = typeof json === 'object' && json !== null && 'type' in json ? json.type : undefined;
+    if (eventName === 'message_stop' || type === 'message_stop' ||
+        eventName === 'response.completed' || type === 'response.completed' ||
+        eventName === 'response.incomplete' || type === 'response.incomplete') {
+      sawTerminal = true;
     }
     applyChunk(parser.push(json, eventName), at, payload);
   };
 
+  const dispatchEvent = (at: number) => {
+    if (dataLines.length) handlePayload(dataLines.join('\n'), currentEvent, at);
+    dataLines = [];
+    currentEvent = undefined;
+  };
+
   const handleLine = (line: string, at: number) => {
+    if (line === '') {
+      dispatchEvent(at);
+      return;
+    }
     if (line.startsWith('event:')) {
       currentEvent = line.slice(6).trim();
       return;
     }
     if (line.startsWith('data:')) {
-      handlePayload(line.slice(5).trim(), currentEvent, at);
-      currentEvent = undefined;
+      const data = line.slice(5);
+      dataLines.push(data.startsWith(' ') ? data.slice(1) : data);
       return;
     }
     if (line && !line.startsWith(':')) {
@@ -289,9 +314,13 @@ export async function runChatRequest(input: RunInput): Promise<RunOutcome> {
         newline = buffer.indexOf('\n');
       }
     }
-    if (buffer.trim()) {
-      handleLine(buffer.replace(/\r$/, ''), performance.now() - started);
-    }
+    buffer += decoder.decode();
+    if (buffer) handleLine(buffer.replace(/\r$/, ''), performance.now() - started);
+    dispatchEvent(performance.now() - started);
+  } catch (error) {
+    if (acc.raw) onEvent({ type: 'raw', text: acc.raw });
+    try { await reader.cancel(); } catch { /* The stream may already be closed. */ }
+    throw error;
   } finally {
     try {
       reader.releaseLock();
@@ -303,6 +332,13 @@ export async function runChatRequest(input: RunInput): Promise<RunOutcome> {
   const tail = parser.finish();
   if (tail.usage) acc.usage = tail.usage;
   if (tail.finishReason) acc.finishReason = tail.finishReason;
+
+  if ((!sawTerminal && !acc.finishReason) || (sawMalformedPayload && !sawValidPayload)) {
+    onEvent({ type: 'raw', text: acc.raw });
+    throw new ApiError(response.status, sawValidPayload
+      ? '流式响应在结束标记前中断，已保留收到的部分内容。'
+      : '流式响应无有效数据或结束标记，请检查服务端返回的原始内容。');
+  }
 
   const durationMs = performance.now() - started;
   if (acc.usage) onEvent({ type: 'usage', usage: acc.usage });

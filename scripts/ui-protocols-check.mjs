@@ -1,7 +1,8 @@
 import { chromium } from 'playwright-core';
+import { browserPath, studioUrl, mockUrl, temporaryPath } from './browser-config.mjs';
 
 const browser = await chromium.launch({
-  executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  executablePath: browserPath,
   headless: true,
 });
 const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
@@ -10,7 +11,7 @@ page.on('pageerror', (error) => errors.push(error.message));
 const results = [];
 const check = (ok, label) => results.push(`${ok ? 'PASS' : 'FAIL'} ${label}`);
 
-await page.goto('http://127.0.0.1:5300/', { waitUntil: 'networkidle' });
+await page.goto(studioUrl, { waitUntil: 'networkidle' });
 await page.evaluate(() => localStorage.clear());
 await page.reload({ waitUntil: 'networkidle' });
 
@@ -44,7 +45,7 @@ async function send(label, timeout = 3200) {
 
 // 2. MiniMax 流式：正文不重复
 await applyEndpoint({
-  baseUrl: 'http://127.0.0.1:5399',
+  baseUrl: mockUrl,
   path: '/v1/text/chatcompletion_v2',
   model: 'MiniMax-M3',
   protocol: 'minimax-chat',
@@ -65,7 +66,7 @@ check(minimaxError.includes('1002'), 'MiniMax 错误码展示');
 
 // 4. Responses 流式
 await applyEndpoint({
-  baseUrl: 'http://127.0.0.1:5399',
+  baseUrl: mockUrl,
   path: '/responses',
   model: 'deepseek-flash',
   protocol: 'deepseek-responses',
@@ -78,7 +79,7 @@ check(/\b36\b|tokens/i.test(pageText), 'Responses usage 展示');
 
 // 5. Anthropic 流式
 await applyEndpoint({
-  baseUrl: 'http://127.0.0.1:5399',
+  baseUrl: mockUrl,
   path: '/anthropic/v1/messages',
   model: 'deepseek-flash',
   protocol: 'anthropic-messages',
@@ -89,7 +90,7 @@ check(anthropicText.includes('Anthropic 流式'), 'Anthropic 流式正文渲染'
 
 // 6. OpenAI 非流式回归
 await applyEndpoint({
-  baseUrl: 'http://127.0.0.1:5399',
+  baseUrl: mockUrl,
   path: '/chat/completions',
   model: 'mock-model',
   protocol: 'openai-chat',
@@ -111,7 +112,7 @@ const protocolValue = await page.locator('.ds-advanced__block').filter({ hasText
 check(protocolValue === 'openai-chat', '旧数据 protocol 默认 openai-chat');
 check(errors.length === 0, `无 JS 报错 (${errors.length})`);
 
-await page.screenshot({ path: 'C:\\Users\\30775\\AppData\\Local\\Temp\\protocols.png' });
+await page.screenshot({ path: temporaryPath('dss-protocols.png') });
 console.log(JSON.stringify({ results, errors, failures: results.filter((r) => r.startsWith('FAIL')) }, null, 2));
 await browser.close();
 if (results.some((result) => result.startsWith('FAIL'))) process.exitCode = 1;

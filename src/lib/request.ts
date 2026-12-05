@@ -23,7 +23,10 @@ function deepMergeInto(
 }
 
 /** 按当前协议生成请求体；raw 模式完全尊重手写 JSON */
-export function buildRequestBody(workspace: Workspace): BuildResult {
+export function buildRequestBody(
+  workspace: Workspace,
+  options: { serialize?: boolean } = {},
+): BuildResult {
   const { endpoint, params, messages, extraBody, rawMode, rawBody } = workspace;
   const warnings: string[] = [];
 
@@ -48,6 +51,9 @@ export function buildRequestBody(workspace: Workspace): BuildResult {
   messages.forEach((message, index) => {
     if (message.images?.length && message.role !== 'user') {
       warnings.push(`第 ${index + 1} 条消息不是 user，图片会被忽略（多数端点只接受 user 消息里的图片）`);
+    }
+    if (message.role === 'user' && message.images?.some((image) => !image.url)) {
+      errors.push(`第 ${index + 1} 条消息的图片未恢复，请重新添加或移除后再发送`);
     }
   });
 
@@ -95,7 +101,9 @@ export function buildRequestBody(workspace: Workspace): BuildResult {
   }
 
   return {
-    body: JSON.stringify(body, null, 2),
+    // Validation does not need to serialize potentially multi-megabyte images.
+    // The RAW preview and send path still request the complete, unchanged body.
+    body: options.serialize === false ? '' : JSON.stringify(body, null, 2),
     parsed: body,
     error: errors.length ? [...new Set(errors)].join('\n') : null,
     warnings: [...new Set(warnings)],

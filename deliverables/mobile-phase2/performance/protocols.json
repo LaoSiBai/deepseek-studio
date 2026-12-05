@@ -1,0 +1,26 @@
+{
+  "openai-chat": {
+    "imageBytes": 4955630,
+    "elapsedMs": 592,
+    "longTaskCount": 2,
+    "longestTaskMs": 52
+  },
+  "minimax-chat": {
+    "imageBytes": 4955630,
+    "elapsedMs": 922,
+    "longTaskCount": 7,
+    "longestTaskMs": 82
+  },
+  "deepseek-responses": {
+    "imageBytes": 4955630,
+    "elapsedMs": 651,
+    "longTaskCount": 4,
+    "longestTaskMs": 68
+  },
+  "anthropic-messages": {
+    "imageBytes": 4955630,
+    "elapsedMs": 801,
+    "longTaskCount": 6,
+    "longestTaskMs": 61
+  }
+}

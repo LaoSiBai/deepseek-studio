@@ -8,7 +8,7 @@ import { toast } from './ui';
 
 type Tab = 'presets' | 'history';
 
-export function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
+export function Sidebar({ collapsed, running, isRequestActive, onNavigate }: { collapsed: boolean; running: boolean; isRequestActive: () => boolean; onNavigate?: () => void }) {
   const { state, dispatch } = useStudio();
   const [tab, setTab] = useState<Tab>('presets');
   const [query, setQuery] = useState('');
@@ -40,11 +40,15 @@ export function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavig
   );
 
   const loadPreset = (preset: Preset) => {
+    if (running || isRequestActive()) { toast('请求运行中，请先停止或等待完成后再载入预设。', 'error'); return; }
+    if (state.dirty && !window.confirm('载入预设会替换当前未保存的工作区。确定继续？')) return;
     dispatch({ type: 'preset/apply', id: preset.id });
     onNavigate?.();
   };
 
   const loadHistory = (record: RunRecord) => {
+    if (running || isRequestActive()) { toast('请求运行中，请先停止或等待完成后再载入历史。', 'error'); return; }
+    if (state.dirty && !window.confirm('载入历史会替换当前未保存的工作区。确定继续？')) return;
     dispatch({
       type: 'workspace/load',
       workspace: {
@@ -204,7 +208,7 @@ export function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavig
                       <button type="button" onClick={() => { dispatch({ type: 'preset/save', id: preset.id }); toast('预设已更新', 'success'); }}>用当前工作区更新</button>
                       <button type="button" onClick={() => dispatch({ type: 'preset/duplicate', id: preset.id })}>复制预设</button>
                       <button type="button" onClick={() => downloadText(`${preset.name.replace(/[\\/:*?"<>|]/g, '_') || 'preset'}.json`, JSON.stringify({ version: 1, presets: [preset] }, null, 2))}>导出此预设</button>
-                      <button type="button" onClick={() => { dispatch({ type: 'preset/delete', id: preset.id }); toast('预设已删除'); }}>删除预设</button>
+                      <button type="button" onClick={() => { if (!window.confirm(`删除预设「${preset.name}」？`)) return; dispatch({ type: 'preset/delete', id: preset.id }); toast('预设已删除'); }}>删除预设</button>
                     </div>
                   </details>
                 </div>
@@ -247,7 +251,7 @@ export function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavig
               <details className="ds-action-menu ds-sidebar__menu" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
                 <summary aria-label="历史记录更多操作" title="更多操作"><Icon name="more" size={16} /></summary>
                 <div className="ds-action-menu__items">
-                  <button type="button" onClick={() => dispatch({ type: 'history/remove', id: record.id })}>删除记录</button>
+                  <button type="button" onClick={() => { if (window.confirm('删除这条历史记录？')) dispatch({ type: 'history/remove', id: record.id }); }}>删除记录</button>
                 </div>
               </details>
             </div>
@@ -267,7 +271,7 @@ export function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavig
             <button
               type="button"
               className="ds-textbtn is-danger"
-              onClick={() => dispatch({ type: 'history/clear' })}
+              onClick={() => { if (window.confirm('清空所有历史记录？')) dispatch({ type: 'history/clear' }); }}
             >
               清空
             </button>

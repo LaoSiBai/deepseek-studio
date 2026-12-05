@@ -17,6 +17,7 @@ await build({
     target: 'node22',
   },
 });
+fs.writeFileSync(path.join(outDir, 'package.json'), '{"type":"module"}');
 const { buildRequestBody } = await import(pathToFileURL(path.join(outDir, 'request.js')).href);
 
 const results = [];
@@ -146,6 +147,33 @@ check(
   ),
   'Anthropic 文档引用块',
 );
+
+// Validation may skip serialization, but must not change the final wire body.
+const imageData = `data:image/png;base64,${'aB09'.repeat(2048)}`;
+const imageMessage = {
+  id: 'image-message', role: 'user', content: '请描述图片',
+  images: [{ id: 'image-1', name: 'fixture.png', url: imageData }],
+};
+for (const protocol of ['openai-chat', 'minimax-chat', 'deepseek-responses', 'anthropic-messages']) {
+  const workspace = {
+    ...base, endpoint: { ...deepseek, protocol }, messages: [imageMessage],
+    params: { temperature: '0.4' }, extraBody: '{"custom_flag":true}',
+  };
+  const validation = buildRequestBody(workspace, { serialize: false });
+  const full = buildRequestBody(workspace);
+  check(validation.body === '', `${protocol} 校验阶段不序列化请求体`);
+  check(JSON.stringify(validation.parsed) === JSON.stringify(JSON.parse(full.body)),
+    `${protocol} 校验与完整请求保持相同结构`);
+  const body = JSON.parse(full.body);
+  const image = protocol === 'deepseek-responses'
+    ? body.input[0].content.find((item) => item.type === 'input_image')?.image_url
+    : protocol === 'anthropic-messages'
+      ? `data:${body.messages[0].content.find((item) => item.type === 'image')?.source.media_type};base64,${body.messages[0].content.find((item) => item.type === 'image')?.source.data}`
+      : body.messages[0].content.find((item) => item.type === 'image_url')?.image_url.url;
+  check(image === imageData, `${protocol} 完整保留图片数据`);
+  check(validation.error === full.error && JSON.stringify(validation.warnings) === JSON.stringify(full.warnings),
+    `${protocol} 校验结果一致`);
+}
 
 const failures = results.filter((item) => item.startsWith('FAIL'));
 console.log(JSON.stringify({ results, failures }, null, 2));

@@ -1,0 +1,23 @@
+{
+  "contextHistory": {
+    "loadMs": 621,
+    "elapsedMs": 4049,
+    "longTaskCount": 20,
+    "longestTaskMs": 421,
+    "longTaskTotalMs": 3987
+  },
+  "largeRaw": {
+    "bytes": 1000058,
+    "elapsedMs": 3278,
+    "longTaskCount": 9,
+    "longestTaskMs": 368,
+    "longTaskTotalMs": 3154
+  },
+  "longStream": {
+    "frames": 5000,
+    "elapsedMs": 266,
+    "longTaskCount": 1,
+    "longestTaskMs": 95,
+    "longTaskTotalMs": 95
+  }
+}

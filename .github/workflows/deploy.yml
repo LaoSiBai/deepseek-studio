@@ -35,6 +35,16 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Request and stream checks
+        run: |
+          pnpm test:request
+          pnpm test:stream
+
+      - name: Browser regression against production build
+        env:
+          EXPECTED_BUILD_REVISION: ${{ github.sha }}
+        run: pnpm test:browser:production
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3

@@ -180,10 +180,13 @@ export function ImagePanel({ onConfigureKey }: { onConfigureKey: () => void }) {
           <span>端点</span>
           <input
             className="ds-input is-mono"
+            type="url"
             value={baseUrl}
             onChange={(event) => setBaseUrl(event.target.value)}
             placeholder="https://api.minimaxi.com"
             spellCheck={false}
+            autoCapitalize="none"
+            autoCorrect="off"
           />
         </label>
 

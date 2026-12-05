@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useReducer, type Dispatch, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useReducer, useState, type Dispatch, type ReactNode } from 'react';
 import type {
   Endpoint,
   Message,
@@ -77,6 +77,7 @@ export interface StudioState {
   history: RunRecord[];
   activePresetId: string | null;
   dirty: boolean;
+  commitSkippedId?: string;
 }
 
 type Action =
@@ -90,7 +91,7 @@ type Action =
   | { type: 'message/add'; role: Role; afterId?: string }
   | { type: 'message/update'; id: string; patch: Partial<Message> }
   | { type: 'message/append'; message: Message }
-  | { type: 'run/commit'; message: Message }
+  | { type: 'run/commit'; message: Message; expectedMessages: Message[] }
   | { type: 'message/remove'; id: string }
   | { type: 'message/move'; id: string; direction: -1 | 1 }
   | { type: 'message/reorder'; fromId: string; toId: string }
@@ -207,6 +208,10 @@ function reducer(state: StudioState, action: Action): StudioState {
 
     // 一次运行结束：替换上一次自动追加的 assistant，避免重发时越积越多
     case 'run/commit': {
+      // A response belongs to its original conversation, not edits made while it ran.
+      if (state.workspace.messages !== action.expectedMessages) {
+        return { ...state, commitSkippedId: action.message.id };
+      }
       const messages = [...state.workspace.messages];
       const last = messages[messages.length - 1];
       if (last && last.role === 'assistant' && last.id.startsWith('auto-')) {
@@ -367,7 +372,8 @@ function reducer(state: StudioState, action: Action): StudioState {
     case 'preset/import':
       return {
         ...state,
-        presets: [...action.presets, ...state.presets].slice(0, 100),
+        // Importing must not silently evict existing presets.
+        presets: [...action.presets, ...state.presets],
       };
 
     case 'history/push':
@@ -389,18 +395,19 @@ function loadInitialState(): StudioState {
   const savedKey = safeGet(STORAGE.key) ?? '';
 
   let workspace = base;
-  const savedWorkspace = readJson<Partial<Workspace>>(STORAGE.workspace);
+  const savedWorkspace = readJson<Partial<Workspace> & { rawBodyOmitted?: boolean; unresolvedRawLoss?: boolean }>(STORAGE.workspace);
   if (savedWorkspace && savedWorkspace.endpoint) {
+    const { rawBodyOmitted, unresolvedRawLoss: _unresolvedRawLoss, ...savedData } = savedWorkspace;
     workspace = {
       ...base,
-      ...savedWorkspace,
+      ...savedData,
       endpoint: { ...base.endpoint, ...savedWorkspace.endpoint, apiKey: savedKey },
       params: { ...(savedWorkspace.params ?? {}) },
       messages:
         savedWorkspace.messages && savedWorkspace.messages.length
           ? savedWorkspace.messages
           : base.messages,
-      rawMode: false,
+      rawMode: Boolean(savedWorkspace.rawMode && !rawBodyOmitted),
       rawBody: savedWorkspace.rawBody ?? '',
     };
   }
@@ -427,7 +434,8 @@ function loadInitialState(): StudioState {
   };
 }
 
-function persist(state: StudioState): void {
+function persist(state: StudioState, unresolvedRawLoss: boolean): string | null {
+  const rawBodyOmitted = state.workspace.rawMode && state.workspace.rawBody.length >= 500_000;
   try {
     localStorage.setItem(STORAGE.key, state.workspace.endpoint.apiKey);
     localStorage.setItem(
@@ -436,8 +444,10 @@ function persist(state: StudioState): void {
         ...state.workspace,
         messages: state.workspace.messages.map(stripImageData),
         endpoint: stripKey(state.workspace.endpoint),
+        rawBodyOmitted,
+        unresolvedRawLoss,
         rawBody:
-          state.workspace.rawMode && state.workspace.rawBody.length < 500_000
+          state.workspace.rawMode && !rawBodyOmitted
             ? state.workspace.rawBody
             : '',
       }),
@@ -464,22 +474,40 @@ function persist(state: StudioState): void {
     if (state.activePresetId) localStorage.setItem(STORAGE.active, state.activePresetId);
     else localStorage.removeItem(STORAGE.active);
   } catch {
-    /* 配额不足等场景静默失败，不阻塞交互 */
+    return '浏览器存储不可用或容量不足，部分更改可能未保存。请先复制重要内容或导出预设。';
   }
+  return rawBodyOmitted
+    ? '当前 RAW 请求体超过自动保存上限，刷新或关闭页面前请复制保存。'
+    : null;
 }
 
-const StudioContext = createContext<{ state: StudioState; dispatch: Dispatch<Action> } | null>(null);
+const StudioContext = createContext<{
+  state: StudioState;
+  dispatch: Dispatch<Action>;
+  storageWarning: string | null;
+  restoreWarning: string | null;
+  dismissRestoreWarning: () => void;
+} | null>(null);
 
 export function StudioProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, loadInitialState);
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const [restoreWarning, setRestoreWarning] = useState<string | null>(() => {
+    const stored = readJson<{ rawBodyOmitted?: boolean; unresolvedRawLoss?: boolean }>(STORAGE.workspace);
+    return stored?.rawBodyOmitted || stored?.unresolvedRawLoss
+      ? '上次 RAW 请求体超过自动保存上限，未能恢复，请检查并重新载入。'
+      : null;
+  });
 
   useEffect(() => {
-    const timer = setTimeout(() => persist(state), 250);
+    const timer = setTimeout(() => setStorageWarning(persist(state, Boolean(restoreWarning))), 250);
     return () => clearTimeout(timer);
-  }, [state]);
+  }, [state, restoreWarning]);
 
   return (
-    <StudioContext.Provider value={{ state, dispatch }}>{children}</StudioContext.Provider>
+    <StudioContext.Provider value={{ state, dispatch, storageWarning, restoreWarning, dismissRestoreWarning: () => setRestoreWarning(null) }}>
+      {children}
+    </StudioContext.Provider>
   );
 }
 

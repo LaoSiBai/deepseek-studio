@@ -1,4 +1,4 @@
-import { useRef, useState, type ClipboardEvent as ReactClipboardEvent } from 'react';
+import { memo, useCallback, useRef, useState, type ClipboardEvent as ReactClipboardEvent } from 'react';
 import { useStudio } from '../state/studio';
 import type { Message, Role } from '../types';
 import { estimateTokens, parseJson } from '../lib/utils';
@@ -15,15 +15,44 @@ function messageChars(message: Message): number {
   return (message.content?.length ?? 0) + (message.reasoning_content?.length ?? 0);
 }
 
+const tokenEstimateCache = new WeakMap<Message, number>();
+
+/** Estimate text only. Image payloads have provider-specific token costs. */
+function messageTextTokens(message: Message): number {
+  const cached = tokenEstimateCache.get(message);
+  if (cached !== undefined) return cached;
+  const wire = messageToWire({ ...message, images: undefined });
+  const text = JSON.stringify(wire, function (key, value: unknown) {
+    if (typeof value === 'string') {
+      if ((key === 'url' || key === 'image_url') && value.startsWith('data:image/')) return '[图片]';
+      if (key === 'data' && this?.type === 'base64') return '[图片]';
+    }
+    return value;
+  });
+  const estimate = estimateTokens(text);
+  tokenEstimateCache.set(message, estimate);
+  return estimate;
+}
+
 export function MessagesPanel() {
   const { state, dispatch } = useStudio();
   const messages = state.workspace.messages;
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
+  const startDrag = useCallback((id: string) => setDragId(id), []);
+  const endDrag = useCallback(() => { setDragId(null); setOverId(null); }, []);
+  const dragOver = useCallback((id: string) => {
+    if (dragId && dragId !== id) setOverId(id);
+  }, [dragId]);
+  const drop = useCallback((id: string) => {
+    if (dragId && dragId !== id) dispatch({ type: 'message/reorder', fromId: dragId, toId: id });
+    setDragId(null);
+    setOverId(null);
+  }, [dispatch, dragId]);
 
   const totalChars = messages.reduce((sum, message) => sum + messageChars(message), 0);
   const imageCount = messages.reduce((sum, message) => sum + (message.images?.length ?? 0), 0);
-  const tokens = estimateTokens(JSON.stringify(messages.map(messageToWire)));
+  const tokens = messages.reduce((sum, message) => sum + messageTextTokens(message), 0);
 
   return (
     <div className="ds-messages">
@@ -34,11 +63,11 @@ export function MessagesPanel() {
         <span className="ds-dot-sep" />
         <span>{totalChars.toLocaleString('en-US')} 字符</span>
         <span className="ds-dot-sep" />
-        <span>≈ {tokens.toLocaleString('en-US')} tokens</span>
+        <span>文本约 {tokens.toLocaleString('en-US')} tokens</span>
         {imageCount > 0 && (
           <>
             <span className="ds-dot-sep" />
-            <span>{imageCount} 张图片（另有 token）</span>
+            <span>{imageCount} 张图片（用量另计）</span>
           </>
         )}
         <span className="ds-muted">估算，仅供参考</span>
@@ -51,23 +80,13 @@ export function MessagesPanel() {
             message={message}
             index={index}
             total={messages.length}
+            dispatch={dispatch}
             dragging={dragId === message.id}
             dropTarget={overId === message.id && dragId !== message.id}
-            onDragStart={() => setDragId(message.id)}
-            onDragEnd={() => {
-              setDragId(null);
-              setOverId(null);
-            }}
-            onDragOver={() => {
-              if (dragId && dragId !== message.id) setOverId(message.id);
-            }}
-            onDrop={() => {
-              if (dragId && dragId !== message.id) {
-                dispatch({ type: 'message/reorder', fromId: dragId, toId: message.id });
-              }
-              setDragId(null);
-              setOverId(null);
-            }}
+            onDragStart={startDrag}
+            onDragEnd={endDrag}
+            onDragOver={dragOver}
+            onDrop={drop}
           />
         ))}
       </div>
@@ -90,16 +109,16 @@ interface CardProps {
   message: Message;
   index: number;
   total: number;
+  dispatch: ReturnType<typeof useStudio>['dispatch'];
   dragging: boolean;
   dropTarget: boolean;
-  onDragStart: () => void;
+  onDragStart: (id: string) => void;
   onDragEnd: () => void;
-  onDragOver: () => void;
-  onDrop: () => void;
+  onDragOver: (id: string) => void;
+  onDrop: (id: string) => void;
 }
 
-function MessageCard({ message, index, total, dragging, dropTarget, onDragStart, onDragEnd, onDragOver, onDrop }: CardProps) {
-  const { dispatch } = useStudio();
+const MessageCard = memo(function MessageCard({ message, index, total, dispatch, dragging, dropTarget, onDragStart, onDragEnd, onDragOver, onDrop }: CardProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const update = (patch: Partial<Message>) => {
     dispatch({ type: 'message/update', id: message.id, patch });
@@ -138,6 +157,21 @@ function MessageCard({ message, index, total, dragging, dropTarget, onDragStart,
         return;
       }
       const object = parsed.value;
+      const supported = ['role', 'content', 'name', 'tool_call_id', 'reasoning_content', 'tool_calls', 'prefix'];
+      const originalContent = messageToWire({ ...message, raw: false }).content;
+      const complexContentChanged = typeof object.content !== 'string' &&
+        JSON.stringify(object.content) !== JSON.stringify(originalContent);
+      const unsupportedFields = Object.keys(object).some((key) => !supported.includes(key));
+      const unsupportedRole = typeof object.role === 'string' && !ROLES.includes(object.role as Role);
+      const unsupportedTypes =
+        (object.role !== undefined && typeof object.role !== 'string') ||
+        (object.name !== undefined && typeof object.name !== 'string') ||
+        (object.tool_call_id !== undefined && typeof object.tool_call_id !== 'string') ||
+        (object.reasoning_content !== undefined && typeof object.reasoning_content !== 'string') ||
+        (object.tool_calls !== undefined && !Array.isArray(object.tool_calls)) ||
+        (object.prefix !== undefined && typeof object.prefix !== 'boolean');
+      if ((complexContentChanged || unsupportedFields || unsupportedRole || unsupportedTypes) &&
+          !window.confirm('普通编辑不能完整表示这条 JSON，切换后部分字段或内容可能丢失。确定继续？')) return;
       update({
         raw: false,
         role: typeof object.role === 'string' ? (object.role as Role) : message.role,
@@ -147,6 +181,7 @@ function MessageCard({ message, index, total, dragging, dropTarget, onDragStart,
         reasoning_content:
           typeof object.reasoning_content === 'string' ? object.reasoning_content : undefined,
         tool_calls: Array.isArray(object.tool_calls) ? (object.tool_calls as Message['tool_calls']) : undefined,
+        prefix: typeof object.prefix === 'boolean' ? object.prefix : undefined,
       });
     } else {
       update({ raw: true, rawJson: JSON.stringify(messageToWire(message), null, 2) });
@@ -160,16 +195,16 @@ function MessageCard({ message, index, total, dragging, dropTarget, onDragStart,
       onDragStart={(event) => {
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', message.id);
-        onDragStart();
+        onDragStart(message.id);
       }}
       onDragEnd={onDragEnd}
       onDragOver={(event) => {
         event.preventDefault();
-        onDragOver();
+        onDragOver(message.id);
       }}
       onDrop={(event) => {
         event.preventDefault();
-        onDrop();
+        onDrop(message.id);
       }}
     >
       <div className="ds-msg__rail" aria-hidden="true" />
@@ -269,6 +304,11 @@ function MessageCard({ message, index, total, dragging, dropTarget, onDragStart,
 
         {message.role === 'user' && !message.raw && (
           <div className="ds-attach">
+            {message.images?.some((image) => !image.url) && (
+              <div className="ds-inlinewarn" role="alert">
+                图片未随工作区保存，请移除未恢复的图片并重新添加后再发送。
+              </div>
+            )}
             {Boolean(message.images?.length) && (
               <div className="ds-images">
                 {message.images?.map((image) => (
@@ -410,4 +450,4 @@ function MessageCard({ message, index, total, dragging, dropTarget, onDragStart,
       </div>
     </article>
   );
-}
+});

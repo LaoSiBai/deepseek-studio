@@ -17,7 +17,12 @@
     "smoke:mobile": "node scripts/ui-mobile-check.mjs",
     "smoke:protocols": "node scripts/ui-protocols-check.mjs",
     "smoke:imagegen": "node scripts/ui-imagegen-check.mjs",
-    "check": "tsc -b"
+    "check": "tsc -b",
+    "test:request": "node scripts/unit-request-check.mjs",
+    "test:stream": "node scripts/unit-stream-check.mjs",
+    "test:browser": "node scripts/run-browser-tests.mjs",
+    "test:browser:production": "node scripts/run-browser-tests.mjs --production",
+    "test:browser:perf": "node scripts/run-browser-tests.mjs --performance"
   },
   "dependencies": {
     "react": "^19.3.1",

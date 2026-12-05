@@ -259,6 +259,7 @@ export function EndpointPanel({ settingsOnly = false, onClose }: { settingsOnly?
           <span>base URL</span>
           <TextInput
             mono
+            type="url"
             value={endpoint.baseUrl}
             onChange={(value) => patch({ baseUrl: value })}
             placeholder="https://api.deepseek.com"
@@ -285,6 +286,8 @@ export function EndpointPanel({ settingsOnly = false, onClose }: { settingsOnly?
             value={endpoint.model}
             list="dss-model-list"
             spellCheck={false}
+            autoCapitalize="none"
+            autoCorrect="off"
             placeholder="deepseek-chat"
             onChange={(event) => patch({ model: event.target.value })}
           />
@@ -387,6 +390,8 @@ export function EndpointPanel({ settingsOnly = false, onClose }: { settingsOnly?
                 }
                 autoComplete="off"
                 spellCheck={false}
+                autoCapitalize="none"
+                autoCorrect="off"
                 onChange={(event) => patch({ apiKey: event.target.value })}
               />
               {endpoint.apiKey && (

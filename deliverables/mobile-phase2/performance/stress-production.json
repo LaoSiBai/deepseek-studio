@@ -1,0 +1,46 @@
+{
+  "contextHistory": {
+    "loadMs": 941,
+    "elapsedMs": 402,
+    "longTaskCount": 0,
+    "longestTaskMs": 0,
+    "longTaskTotalMs": 0
+  },
+  "largeRaw": {
+    "bytes": 1000058,
+    "elapsedMs": 1985,
+    "longTaskCount": 9,
+    "longestTaskMs": 249,
+    "longTaskTotalMs": 1631
+  },
+  "largeRawTyping": {
+    "bytes": 1000058,
+    "elapsedMs": 569,
+    "longTaskCount": 2,
+    "longestTaskMs": 54,
+    "longTaskTotalMs": 104
+  },
+  "multipleImages": {
+    "count": 3,
+    "imageBytes": 1686775,
+    "elapsedMs": 149,
+    "longTaskCount": 0,
+    "longestTaskMs": 0,
+    "longTaskTotalMs": 0
+  },
+  "longStream": {
+    "frames": 15000,
+    "elapsedMs": 249,
+    "longTaskCount": 1,
+    "longestTaskMs": 57,
+    "longTaskTotalMs": 57
+  },
+  "longMarkdown": {
+    "blocks": 500,
+    "characters": 21278,
+    "elapsedMs": 247,
+    "longTaskCount": 1,
+    "longestTaskMs": 94,
+    "longTaskTotalMs": 94
+  }
+}

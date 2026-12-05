@@ -138,6 +138,8 @@ export function TextInput({
       title={title}
       placeholder={placeholder}
       spellCheck={spellCheck}
+      autoCapitalize={mono || type === 'url' ? 'none' : undefined}
+      autoCorrect={mono || type === 'url' ? 'off' : undefined}
       onChange={(event) => onChange(event.target.value)}
       onKeyDown={onKeyDown}
     />
@@ -232,6 +234,8 @@ export function TextArea({
       rows={rows}
       placeholder={placeholder}
       spellCheck={false}
+      autoCapitalize={mono ? 'none' : undefined}
+      autoCorrect={mono ? 'off' : undefined}
       onChange={(event) => onChange(event.target.value)}
       onKeyDown={onKeyDown}
       onPaste={onPaste}
@@ -299,7 +303,7 @@ export function CopyButton({ text, label = '复制' }: { text: string; label?: s
           setCopied(true);
           setTimeout(() => setCopied(false), 1200);
         } catch {
-          /* ignore */
+          toast('复制失败，请检查浏览器剪贴板权限或手动选择内容', 'error');
         }
       }}
     />

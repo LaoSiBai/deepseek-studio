@@ -1,0 +1,30 @@
+{
+  "contextHistory": {
+    "loadMs": 606,
+    "elapsedMs": 1510,
+    "longTaskCount": 6,
+    "longestTaskMs": 187,
+    "longTaskTotalMs": 804
+  },
+  "largeRaw": {
+    "bytes": 1000058,
+    "elapsedMs": 2361,
+    "longTaskCount": 9,
+    "longestTaskMs": 287,
+    "longTaskTotalMs": 1998
+  },
+  "largeRawTyping": {
+    "bytes": 1000058,
+    "elapsedMs": 876,
+    "longTaskCount": 8,
+    "longestTaskMs": 92,
+    "longTaskTotalMs": 652
+  },
+  "longStream": {
+    "frames": 15000,
+    "elapsedMs": 603,
+    "longTaskCount": 2,
+    "longestTaskMs": 393,
+    "longTaskTotalMs": 445
+  }
+}
